@@ -7,12 +7,12 @@
 // =====================================================================
 export const CONFIG = {
   // Supabase > Project Settings > API (or "Connect")
-  SUPABASE_URL: 'https://takcanvxtpkvehykmztw.supabase.co',
+  SUPABASE_URL: 'https://rffudtprqrxzqnwlybgl.supabase.co',
   // The publishable key starts with "sb_publishable_". Older projects can
   // use the "anon" public key instead.
-  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_6_0zyNo9GV0eGwSLqoKQQw_FfPnRgwp',
+  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_qILJQV-AZZhFgz3pwKIjJw_rBZq9Quc',
 
-  ORG_NAME: '[YOUR ORGANISATION NAME]',
+  ORG_NAME: 'PSKK Volunteer',
 
   // Logo: leave as '' to show ORG_NAME as a text logo. To use an image,
   // put the file in the "assets" folder and write e.g. 'assets/logo.png'.
