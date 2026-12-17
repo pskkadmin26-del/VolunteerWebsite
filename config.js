@@ -7,10 +7,10 @@
 // =====================================================================
 export const CONFIG = {
   // Supabase > Project Settings > API (or "Connect")
-  SUPABASE_URL: 'https://YOUR-PROJECT-REF.supabase.co',
+  SUPABASE_URL: 'https://takcanvxtpkvehykmztw.supabase.co',
   // The publishable key starts with "sb_publishable_". Older projects can
   // use the "anon" public key instead.
-  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_REPLACE_ME',
+  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_6_0zyNo9GV0eGwSLqoKQQw_FfPnRgwp',
 
   ORG_NAME: '[YOUR ORGANISATION NAME]',
 

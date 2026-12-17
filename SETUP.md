@@ -34,7 +34,7 @@ You can run the script again later, for example after an update. It keeps your d
 Your GitHub Pages address will be `https://YOUR-GITHUB-USERNAME.github.io/YOUR-REPO-NAME/` (step 7 shows where to find it exactly).
 
 Go to **Authentication → URL Configuration**:
-- **Site URL**: your GitHub Pages address, e.g. `https://ilmo181126-byte.github.io/my-website/` (with the `/` at the end).
+- **Site URL**: your GitHub Pages address, e.g. `https://ilmo181126-byte.github.io/My-Website/` (with the `/` at the end). Copy it exactly as GitHub shows it in step 7: capital letters matter.
 - **Redirect URLs**: add the same address. If you also test on your computer, add `http://localhost:8000/` too.
 
 These make the "confirm your email" and "reset password" links come back to your site. Supabase refuses to send people anywhere that isn't on this list.
@@ -137,7 +137,7 @@ The new owner then logs out and in again, and the site asks them to set up two-f
 1. On GitHub, create a **public** repository (e.g. `my-website`), or use your existing one.
 2. Upload all project files, keeping the folders: `index.html`, `config.js`, `manifest.webmanifest`, `.nojekyll`, the folders `css/`, `js/` (including `js/vendor/`), `fonts/`, `assets/`, `supabase/`, and the `.md` files.
    *Easy way:* on the repository page, click **Add file → Upload files**, drag the files and folders in, then **Commit changes**.
-3. Go to **Settings → Pages**. Under **Build and deployment**, choose **Deploy from a branch**, branch **main**, folder **/ (root)** → **Save**.
+3. Go to **Settings → Pages**. Under **Build and deployment**, choose **Deploy from a branch**, then the branch that holds your files (here: **claude/beautiful-rubin-pb8zok**; on a new repository it is usually **main**), folder **/ (root)** → **Save**.
 4. After 1–2 minutes the page shows **"Your site is live at …"**. That's your address. Make sure it is in Supabase's Site URL / Redirect URLs (step 3a).
 
 The site uses addresses like `…/#/learn`, so refreshing any page works on GitHub Pages without 404 errors.
