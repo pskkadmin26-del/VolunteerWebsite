@@ -14,7 +14,7 @@ import { downloadCsv } from '../csv.js';
 import { W, countPeople } from '../words.js';
 import { ALL_STATES, placeText, placePicker, loadAreaLists, stateOptions } from '../areas.js';
 import { linkButton } from '../links.js';
-import { progressRing } from './volunteer.js';
+import { progressRing, pinnedFirst, MAX_PINS } from './volunteer.js';
 
 const PAGE_SIZE = 50;
 
@@ -42,7 +42,7 @@ export async function dashboard() {
     fetchAll('quiz_attempts', 'quiz_id, user_id, score, max_score', (q) => q.not('submitted_at', 'is', null).order('id')),
     sb.from('lessons').select('id, title').eq('published', true).order('position').order('id'),
     fetchAll('lesson_progress', 'user_id, lesson_id', (q) => q.order('user_id').order('lesson_id')),
-    sb.from('links').select('id, title, url, note, color').eq('audience', 'admins').eq('published', true).order('position').order('id'),
+    sb.from('links').select('id, title, url, note, color').in('audience', ['admins', 'both']).eq('published', true).order('position').order('id'),
   ]);
   if (peopleRes.error) return notice('error', errText(peopleRes.error), schemaHint(peopleRes.error));
   const people = peopleRes.data;
@@ -141,7 +141,7 @@ export async function dashboard() {
             h('span', { class: 'small' }, placeText(p) ? `${placeText(p)} · ` : '', h('span', { class: 'nowrap' }, fmtDate(p.created_at))))),
         statusPill(p.status)))));
 
-  // 4. Quick actions, then the admin-only links
+  // 4. Quick actions, then the links for admins
   const quick = (href, iconName, label) => h('a', { class: 'quick-action', href },
     h('span', { class: 'qa-icon', 'aria-hidden': 'true' }, icon(iconName, { size: 18 })), label);
   const adminLinks = linkRes.error ? [] : linkRes.data.map(linkButton).filter(Boolean);
@@ -150,7 +150,7 @@ export async function dashboard() {
       h('a', { class: 'small', href: '#/admin/links' }, 'Change')),
     linkRes.error ? notice('error', errText(linkRes.error), schemaHint(linkRes.error))
       : adminLinks.length ? h('ul', { class: 'link-list link-grid' }, adminLinks.map((b) => h('li', {}, b)))
-        : h('p', { class: 'muted small' }, 'Links that only admins can see (for example a planning sheet) show here. Add them on ',
+        : h('p', { class: 'muted small' }, 'Links with “Admins” ticked (for example a planning sheet) show here. Add them on ',
           h('a', { href: '#/admin/links' }, 'Links & files'), '.'));
 
   // 5. Statistics: lessons finished and quizzes taken by people who are active now.
@@ -636,43 +636,76 @@ export async function lessons() {
 }
 
 // ---------------------------------------------------------------------
-//  Announcements editor
+//  Announcements editor. Up to 3 published announcements can be pinned:
+//  they stay at the top for everyone until an admin unpins them. The
+//  database keeps the limit too (trigger announcements_pin_rules).
 // ---------------------------------------------------------------------
 export async function announcements() {
   const page = h('div', { class: 'stack' });
   let list = [];
+  const pinnedCount = () => list.filter((a) => a.pinned).length;
 
-  async function load() {
+  async function load(focusPin = null) {
     const { data, error } = await sb.from('announcements').select('*').order('created_at', { ascending: false }).order('id', { ascending: false });
-    if (error) { mount(page, notice('error', errText(error))); return; }
-    list = data;
+    if (error) { mount(page, notice('error', errText(error), schemaHint(error))); return; }
+    list = pinnedFirst(data);
     draw();
+    // Keep the keyboard on the same announcement's Pin / Unpin button.
+    if (focusPin != null) page.querySelector(`[data-pin="${focusPin}"]`)?.focus();
   }
 
   function editor(a) {
     const isNew = !a;
-    const row = a || { title: '', body: '', published: true };
+    const row = a || { title: '', body: '', published: true, pinned: false };
     const title = field('Title', { value: row.title, required: true, maxlength: 200 });
     const body = field('Message', { tag: 'textarea', rows: 9, value: row.body, maxlength: 10000 });
     const pub = h('input', { type: 'checkbox', id: 'ann-pub', checked: row.published });
+    const pin = h('input', { type: 'checkbox', id: 'ann-pin', checked: !!row.pinned, 'aria-describedby': 'ann-pin-hint' });
+    const pinFull = !row.pinned && pinnedCount() >= MAX_PINS;
+    const pinHint = h('p', { class: 'hint check-hint', id: 'ann-pin-hint' });
+    const syncPin = () => {
+      pin.disabled = !pub.checked || pinFull;
+      if (!pub.checked) pin.checked = false;
+      pinHint.textContent = !pub.checked ? 'Only published announcements can be pinned.'
+        : pinFull ? `${MAX_PINS} are pinned already. Unpin one first.` : `It stays at the top until you unpin it (${MAX_PINS} at most).`;
+    };
+    pub.addEventListener('change', syncPin);
+    syncPin();
     const msg = h('div');
     const save = h('button', { class: 'btn', type: 'submit' }, isNew ? 'Post announcement' : 'Save changes');
     const form = h('form', { class: 'form' }, title.wrap, body.wrap,
-      h('label', { class: 'check', for: 'ann-pub' }, pub, h('span', {}, `Published (${W.people} can see it)`)), msg, save);
+      h('label', { class: 'check', for: 'ann-pub' }, pub, h('span', {}, `Published (${W.people} can see it)`)),
+      h('div', {},
+        h('label', { class: 'check', for: 'ann-pin' }, pin, h('span', {}, h('span', { 'aria-hidden': 'true' }, '📌 '), 'Pin to the top')),
+        pinHint),
+      msg, save);
     const dlg = openDialog(isNew ? 'New announcement' : 'Edit announcement', form);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!form.checkValidity()) { form.reportValidity(); return; }
       busy(save, async () => {
-        const values = { title: title.input.value.trim(), body: body.input.value, published: pub.checked };
+        const values = { title: title.input.value.trim(), body: body.input.value, published: pub.checked, pinned: pub.checked && pin.checked };
+        // Only send "pinned" when it changes, so a database without the
+        // newest schema.sql can still save the title and message.
+        if (values.pinned === !!row.pinned) delete values.pinned;
         const { error } = isNew
           ? await sb.from('announcements').insert(values)
           : await sb.from('announcements').update(values).eq('id', row.id);
-        if (error) { msg.replaceChildren(notice('error', errText(error))); return; }
+        if (error) { msg.replaceChildren(notice('error', errText(error), schemaHint(error))); return; }
         dlg.close();
         toast(isNew ? 'Announcement posted.' : 'Saved.', 'ok');
         load();
       });
+    });
+  }
+
+  async function togglePin(a, btn) {
+    const pin = !a.pinned;
+    await busy(btn, async () => {
+      const { error } = await sb.from('announcements').update({ pinned: pin }).eq('id', a.id);
+      if (error) { toast(errText(error) + schemaHint(error), 'error'); await load(a.id); return; }
+      toast(pin ? 'Pinned to the top.' : 'Unpinned.', 'ok');
+      await load(a.id);
     });
   }
 
@@ -688,20 +721,33 @@ export async function announcements() {
 
   function draw() {
     const newBtn = h('button', { class: 'btn', type: 'button', onclick: () => editor(null) }, icon('plus', { size: 18 }), 'New announcement');
+    const full = pinnedCount() >= MAX_PINS;
     mount(page,
-      pageHead('Announcements', { subtitle: `News and updates for active ${W.people}.`, actions: newBtn }),
+      pageHead('Announcements', { subtitle: `News and updates for active ${W.people}. Pin up to ${MAX_PINS} to keep them at the top.`, actions: newBtn }),
       list.length === 0 ? emptyState('bell', 'No announcements yet', 'Post your first update for the team.')
         : h('ul', { class: 'item-list' }, list.map((a) => {
           const delBtn = h('button', { type: 'button', class: 'btn btn-small btn-danger' }, 'Delete');
           delBtn.addEventListener('click', () => del(a, delBtn));
-          return h('li', { class: 'card post' },
+          let pinPart = null;
+          if (a.published) {
+            const blocked = !a.pinned && full;
+            const pinBtn = h('button', {
+              type: 'button', class: 'btn btn-small btn-outline', disabled: blocked, dataset: { pin: String(a.id) },
+              'aria-label': `${a.pinned ? 'Unpin' : 'Pin'} “${a.title}”`,
+            }, h('span', { 'aria-hidden': 'true' }, '📌'), a.pinned ? 'Unpin' : 'Pin');
+            pinBtn.addEventListener('click', () => togglePin(a, pinBtn));
+            pinPart = blocked ? [pinBtn, h('span', { class: 'small muted' }, `Unpin one first (${MAX_PINS} at most)`)] : pinBtn;
+          }
+          return h('li', { class: `card post${a.pinned ? ' is-pinned' : ''}` },
             h('div', { class: 'post-meta' },
+              a.pinned ? pill('pill pill-pink', '📌', 'Pinned') : null,
               a.published ? pill('pill pill-lime', '✅', 'Published') : pill('pill pill-yellow', '⏳', 'Draft'),
               h('span', { class: 'inline-badge' }, icon('calendar', { size: 16 }), fmtDateTime(a.created_at))),
             h('h2', {}, a.title),
             h('p', { class: 'pre clamp post-body muted' }, a.body),
             h('div', { class: 'row-actions' },
-              h('button', { type: 'button', class: 'btn btn-small btn-outline', onclick: () => editor(a) }, icon('edit', { size: 16 }), 'Edit'), delBtn));
+              h('button', { type: 'button', class: 'btn btn-small btn-outline', onclick: () => editor(a) }, icon('edit', { size: 16 }), 'Edit'),
+              pinPart, delBtn));
         })));
   }
 

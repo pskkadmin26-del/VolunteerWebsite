@@ -30,7 +30,8 @@ A website where volunteers register, learn, take quizzes and earn badges, and wh
 
 **On the website itself (admin menu, no files to edit):**
 - **Settings:** the "Need help?" WhatsApp number and email, sign-ups open or closed, whether people on a break or inactive may still use the website, and the list of areas for the sign-up form.
-- **Links & files:** buttons to your Google Sheets, Excel files, Drive folders and forms, for volunteers (on their Home page) or for admins only (on the dashboard).
+- **Links & files:** buttons to your Google Sheets, Excel files, Drive folders and forms. Tick who sees each one: volunteers (on their Home page), admins (on the dashboard), or both.
+- **Announcements:** pin up to 3 urgent ones so they stay at the top for everyone until you unpin them.
 
 **Colours.** The brand colours are at the top of `css/style.css` (`--brand`, `--brand-strong`, …). If you change them:
 - also change `theme-color` in `index.html` and `theme_color` in `manifest.webmanifest`, and the badge ink colour `INK` in `js/badges.js`;
@@ -45,7 +46,7 @@ The code is public, so **the database does all the protecting**; hiding a button
 - The owner must use two-factor login: the database gives the owner's account admin powers only after a code from the authenticator app (`aal2`). Helper admins don't need it, so they should use strong passwords.
 - The site only uses the **publishable** key. Never put the secret / service_role key anywhere in this project.
 - Text typed by users is always shown as plain text (never as HTML), and only `https://` links are allowed.
-- Settings, links and the area lists follow the same rules: everyone may read the settings and areas (the sign-up form needs them), only admins may change them, and the database itself records who changed a setting last. Volunteers only ever receive the links that are shown and meant for them; admin-only links never reach their phones. The database refuses any link that does not start with `https://`.
+- Settings, links and the area lists follow the same rules: everyone may read the settings and areas (the sign-up form needs them), only admins may change them, and the database itself records who changed a setting last. Volunteers only ever receive the links that are shown and meant for them; links that are only for admins never reach their phones. The database refuses any link that does not start with `https://`.
 - Settings can let people on a break or inactive keep using the website; they keep their status, never get admin powers, and *pending* people are never let in. Closing sign-ups makes the database refuse every new account.
 
 ## How it stays reliable

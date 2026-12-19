@@ -112,6 +112,10 @@ create table if not exists public.announcements (
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+-- Pinned announcements stay at the top (3 at most; see the trigger in 3d).
+-- pinned_at is set by the server when an announcement is pinned.
+alter table public.announcements add column if not exists pinned boolean not null default false;
+alter table public.announcements add column if not exists pinned_at timestamptz;
 
 -- The 12 badge designs are drawn by the website (inline SVG). The database
 -- only stores which design a badge uses.
@@ -239,19 +243,22 @@ create unique index if not exists areas_state_name_key on public.areas (state, l
 
 -- "Files & links": buttons that open a Google Sheet, Excel file, Drive
 -- folder, form... (https:// only). audience 'volunteers' = shown to active
--- volunteers on their Home page; 'admins' = shown only on the admin dashboard.
+-- volunteers on their Home page; 'admins' = shown only on the admin
+-- dashboard; 'both' = shown in both places.
 create table if not exists public.links (
   id          bigint generated always as identity primary key,
   title       text not null check (char_length(btrim(title)) between 1 and 80 and char_length(title) <= 80),
   url         text not null check (char_length(url) <= 1000 and url ~ '^https://[^[:space:]]+$'),
   note        text not null default '' check (char_length(note) <= 200),
   color       text not null default 'teal' check (color in ('teal','sky','pink','yellow','lime')),
-  audience    text not null default 'volunteers' check (audience in ('volunteers','admins')),
+  audience    text not null default 'volunteers' check (audience in ('volunteers','admins','both')),
   published   boolean not null default true,
   position    integer not null default 0,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+alter table public.links drop constraint if exists links_audience_check;
+alter table public.links add constraint links_audience_check check (audience in ('volunteers','admins','both'));
 
 
 -- ---------------------------------------------------------------------
@@ -470,6 +477,39 @@ drop trigger if exists announcements_touch on public.announcements;
 create trigger announcements_touch before update on public.announcements
   for each row execute function public.touch_updated_at();
 
+-- Pinned announcements: at most 3, and only shown ones. The server keeps
+-- pinned_at (when it was pinned) so the newest pin comes first.
+create or replace function public.announcements_pin_rules()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not new.published then
+    new.pinned := false;               -- a hidden announcement cannot stay pinned
+  end if;
+  if new.pinned then
+    if tg_op = 'INSERT' or not old.pinned then
+      perform pg_advisory_xact_lock(hashtext('announcement pins'));   -- one pin at a time
+      if (select count(*) from public.announcements a
+          where a.pinned and a.id is distinct from new.id) >= 3 then
+        raise exception 'Only 3 announcements can be pinned. Unpin one first.'
+          using errcode = 'P0001';
+      end if;
+      new.pinned_at := now();
+    else
+      new.pinned_at := old.pinned_at;  -- stays as it was
+    end if;
+  else
+    new.pinned_at := null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists announcements_pin_rules on public.announcements;
+create trigger announcements_pin_rules before insert or update on public.announcements
+  for each row execute function public.announcements_pin_rules();
+
 drop trigger if exists links_touch on public.links;
 create trigger links_touch before update on public.links
   for each row execute function public.touch_updated_at();
@@ -668,10 +708,10 @@ create policy "everyone: read areas" on public.areas
 create policy "admin: all areas" on public.areas
   for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
 
--- links: active volunteers see the shown links meant for them; the admin
--- sees and edits all (including the admin-only ones).
+-- links: active volunteers see the shown links meant for them ('volunteers'
+-- or 'both'); the admin sees and edits all (including the admin-only ones).
 create policy "active: read volunteer links" on public.links
-  for select to authenticated using (published and audience = 'volunteers' and (select public.is_active()));
+  for select to authenticated using (published and audience in ('volunteers','both') and (select public.is_active()));
 create policy "admin: all links" on public.links
   for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
 

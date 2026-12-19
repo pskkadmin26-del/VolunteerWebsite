@@ -586,6 +586,85 @@ select t.ok(not exists (select 1 from public.links where title = 'TEST new'), 'H
 reset role;
 
 -- ------------------------------------------------------------------
+-- Links for both volunteers and admins; pinned announcements (3 at most)
+-- ------------------------------------------------------------------
+select t.logout();
+insert into public.links (title, url, audience, published) values
+ ('TEST both', 'https://docs.google.com/spreadsheets/d/both/edit', 'both', true);
+select t.fails($$insert into public.links (title, url, audience) values ('X', 'https://example.org', 'everyone')$$,
+               'Links: unknown audience refused');
+insert into public.announcements (title, body, published) values
+ ('TEST pin 1', 'a', true), ('TEST pin 2', 'b', true), ('TEST pin 3', 'c', true),
+ ('TEST pin 4', 'd', true), ('TEST pin draft', 'e', false);
+
+select t.login('00000000-0000-0000-0000-000000000001');   -- V1, active volunteer
+set role authenticated;
+select t.ok((select count(*) from public.links where title like 'TEST %') = 2
+            and exists (select 1 from public.links where title = 'TEST both'),
+            'V1: sees the links for both volunteers and admins');
+select t.ok(not exists (select 1 from public.links where audience = 'admins'), 'V1: still no links that are only for admins');
+do $$ begin
+  update public.announcements set pinned = true where title like 'TEST pin%';
+end $$;
+select t.fails($$insert into public.announcements (title, body, pinned) values ('TEST mine', 'x', true)$$,
+               'V1: cannot post a pinned announcement');
+reset role;
+select t.ok(not exists (select 1 from public.announcements where pinned), 'V1: cannot pin announcements');
+
+select t.login('00000000-0000-0000-0000-00000000000a', 'aal1');   -- owner, password only
+set role authenticated;
+do $$ begin
+  update public.announcements set pinned = true where title = 'TEST pin 1';
+end $$;
+reset role;
+select t.ok(not exists (select 1 from public.announcements where pinned), 'Owner without the 2FA code (aal1): cannot pin');
+
+select t.login('00000000-0000-0000-0000-00000000000a', 'aal2');   -- owner with the code
+set role authenticated;
+select t.ok((select count(*) from public.links where title = 'TEST both') = 1, 'Owner: sees the links for both');
+update public.announcements set pinned = true where title in ('TEST pin 1', 'TEST pin 2', 'TEST pin 3');
+select t.ok((select count(*) from public.announcements where pinned) = 3, 'Owner: pins 3 announcements');
+select t.ok(not exists (select 1 from public.announcements where pinned and pinned_at is null),
+            'Pins: the server records when each was pinned');
+select t.fails($$update public.announcements set pinned = true where title = 'TEST pin 4'$$, 'Pins: a 4th pin is refused');
+select t.fails($$insert into public.announcements (title, body, pinned) values ('TEST pin 5', 'x', true)$$,
+               'Pins: a new pinned announcement is refused while 3 are pinned');
+update public.announcements set pinned_at = '2000-01-01' where title = 'TEST pin 2';
+update public.announcements set title = 'TEST pin 2 (edited)' where title = 'TEST pin 2';
+select t.ok((select pinned and pinned_at > '2001-01-01' from public.announcements where title = 'TEST pin 2 (edited)'),
+            'Pins: editing keeps the pin; the pin time cannot be changed by hand');
+update public.announcements set pinned = false where title = 'TEST pin 1';
+select t.ok((select not pinned and pinned_at is null from public.announcements where title = 'TEST pin 1'), 'Owner: unpins one');
+update public.announcements set pinned = true where title = 'TEST pin 4';
+select t.ok((select pinned from public.announcements where title = 'TEST pin 4'), 'Owner: can pin another after unpinning one');
+update public.announcements set published = false where title = 'TEST pin 3';
+select t.ok((select not pinned and pinned_at is null from public.announcements where title = 'TEST pin 3'),
+            'Pins: hiding an announcement (draft) unpins it');
+update public.announcements set pinned = true where title = 'TEST pin draft';
+select t.ok((select not pinned from public.announcements where title = 'TEST pin draft'), 'Pins: a draft cannot be pinned');
+reset role;
+
+select t.login('00000000-0000-0000-0000-00000000000b', 'aal2');   -- helper admin (set up an app earlier, so uses the code)
+set role authenticated;
+update public.announcements set pinned = false where title = 'TEST pin 4';
+update public.announcements set pinned = true where title = 'TEST pin 1';
+select t.ok((select count(*) from public.announcements where pinned) = 2
+            and (select pinned from public.announcements where title = 'TEST pin 1'), 'Helper admin: pins and unpins');
+reset role;
+
+select t.login('00000000-0000-0000-0000-000000000001');   -- V1 again
+set role authenticated;
+select t.ok((select count(*) from public.announcements where pinned) = 2
+            and not exists (select 1 from public.announcements where title = 'TEST pin 3'),
+            'V1: sees which announcements are pinned (and no drafts)');
+do $$ begin
+  update public.announcements set pinned = false where pinned;
+end $$;
+reset role;
+select t.ok((select count(*) from public.announcements where pinned) = 2, 'V1: cannot unpin announcements');
+select t.logout();
+
+-- ------------------------------------------------------------------
 -- Every public table has RLS on
 -- ------------------------------------------------------------------
 select t.ok(not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace

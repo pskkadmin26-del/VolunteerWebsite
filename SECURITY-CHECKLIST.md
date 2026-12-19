@@ -95,9 +95,10 @@ As **test1** (active volunteer), paste the setup lines again.
 |---|---|---|---|
 | 34 | Can't change settings | `await show(c.from('settings').update({ signups_open: false }).eq('id', 1).select())` | `[]` (0 rows changed) |
 | 35 | Can't see who changed settings | `await show(c.from('setting_changes').select('*'))` | `[]` |
-| 36 | Sees only the links meant for volunteers | `await show(c.from('links').select('title, audience, published'))` | Only rows with `audience: "volunteers"` and `published: true`; no admin-only links |
+| 36 | Sees only the links meant for volunteers | `await show(c.from('links').select('title, audience, published'))` | Only rows with `audience` `"volunteers"` or `"both"`, and `published: true`; no `"admins"` links |
 | 37 | Can't add links | `await show(c.from('links').insert({ title: 'X', url: 'https://example.org' }))` | ⛔ BLOCKED (row-level security) |
 | 38 | Can't change the area lists | `await show(c.from('areas').delete().eq('state', 'Sabah').select())` then `await show(c.rpc('admin_rename_area', { p_area_id: 1, p_new_name: 'X' }))` | `[]`, then ⛔ BLOCKED: Admins only |
+| 38b | Can't pin announcements | `await show(c.from('announcements').update({ pinned: true }).gt('id', 0).select())` | `[]` (0 rows changed) |
 
 As **admin**, on the website:
 
@@ -106,6 +107,7 @@ As **admin**, on the website:
 | 39 | Links & files → New link with a link that starts with `http://` | Refused: it must start with `https://` (the database refuses it too) |
 | 40 | Settings → turn on **Volunteers on break can use the website**, put test1 on a break, then open the site as test1 | test1 sees the Home page and lessons, still marked "On break", and no admin pages. Turn the switch off: test1 sees only the on-break page again |
 | 41 | With both switches on, open the site as **test3** (pending) | Still only the "Waiting for admin approval" page |
+| 42 | Announcements → pin 3 announcements | They show at the top with "📌 Pinned"; the other **Pin** buttons are greyed out ("Unpin one first"). The database refuses a 4th pin too |
 
 Afterwards turn the switches off again (if you want them off) and end test1's break.
 
@@ -127,7 +129,7 @@ Afterwards turn the switches off again (if you want them off) and end test1's br
 
 ## Automated tests (for developers)
 
-`supabase/tests/run_tests.sh` runs more than 160 of these checks automatically against a **local** PostgreSQL (never your real project), using a small stand-in for Supabase's `auth` schema:
+`supabase/tests/run_tests.sh` runs more than 180 of these checks automatically against a **local** PostgreSQL (never your real project), using a small stand-in for Supabase's `auth` schema:
 
 ```bash
 PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run_tests.sh

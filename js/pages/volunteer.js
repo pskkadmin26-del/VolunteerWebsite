@@ -78,7 +78,7 @@ export async function statusPage() {
 
 // ---------------------------------------------------------------------
 //  Home: the start page for everyone who may use the website. It brings
-//  together news, files & links, progress, lessons, quizzes and badges.
+//  together news, progress, lessons, quizzes, badges and files & links.
 // ---------------------------------------------------------------------
 const NEW_DAYS = 7;          // announcements this new get a "New" tag
 const SOON_DAYS = 3;         // quizzes closing this soon get "Closing soon"
@@ -86,6 +86,17 @@ const LINKS_SHOWN = 5;       // more links sit behind "Show all"
 const SLIDE_MS = 4500;       // the lessons row moves on every 4.5 seconds
 const isNew = (value) => daysSince(value) <= NEW_DAYS;
 const RAIL_TONES = ['sky', 'lime', 'yellow', 'pink'];
+const ANN_SHOWN = 2;         // Home shows every pinned announcement, then the newest, at least 2 in all
+export const MAX_PINS = 3;   // the database refuses a 4th pinned announcement
+
+/** Pinned announcements first (the newest pin on top), then the newest. */
+export function pinnedFirst(list) {
+  const time = (value) => (value ? new Date(value).getTime() : 0);
+  return [...list].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)
+    || (a.pinned && b.pinned ? time(b.pinned_at) - time(a.pinned_at) : 0)
+    || time(b.created_at) - time(a.created_at)
+    || Number(b.id) - Number(a.id));
+}
 
 /** "Good morning" before 12 pm, "Good afternoon" until 7 pm, then "Good evening" (Malaysia time). */
 function greeting() {
@@ -244,9 +255,12 @@ function pickQuizzes(list) {
 export async function home() {
   const p = state.profile;
   const [annRes, linkRes, lessonRes, progressRes, quizRes, badgeRes] = await Promise.all([
-    sb.from('announcements').select('id, title, body, created_at').eq('published', true)
-      .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(2),
-    sb.from('links').select('id, title, url, note, color').eq('audience', 'volunteers').eq('published', true).order('position').order('id'),
+    // Pinned ones first (3 at most), then the newest: 5 rows always hold every pin plus 2 more.
+    sb.from('announcements').select('id, title, body, created_at, pinned, pinned_at').eq('published', true)
+      .order('pinned', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false })
+      .limit(MAX_PINS + ANN_SHOWN),
+    sb.from('links').select('id, title, url, note, color').in('audience', ['volunteers', 'both']).eq('published', true)
+      .order('position').order('id'),
     sb.from('lessons').select('id, title, video_url').eq('published', true).order('position').order('id'),
     sb.from('lesson_progress').select('lesson_id').eq('user_id', p.id),
     sb.rpc('get_my_quizzes'),
@@ -265,17 +279,21 @@ export async function home() {
     h('div', { class: 'dash-hello-row' }, statusPill(p.status),
       since ? h('span', { class: 'small muted' }, `${W.Person} since ${fmtDate(since)}`) : null));
 
-  // Announcements
+  // Announcements: every pinned one first, then the newest (at least 2 in all)
+  const annSorted = annRes.error ? [] : pinnedFirst(annRes.data);
+  const annPinned = annSorted.filter((a) => a.pinned);
+  const annShown = [...annPinned, ...annSorted.filter((a) => !a.pinned).slice(0, Math.max(0, ANN_SHOWN - annPinned.length))];
   const announcementsSec = h('section', { class: 'card dash-sec', 'aria-labelledby': 'home-ann' },
     secHead('bell', 'sky', 'Announcements', 'home-ann', seeAll('#/announcements', 'See all', 'See all announcements')),
     annRes.error ? loadError(annRes.error)
-      : annRes.data.length === 0 ? h('p', { class: 'muted dash-empty' }, 'No announcements yet. News from the team will show here.')
-        : h('ul', { class: 'ann-list' }, annRes.data.map((a) => {
+      : annShown.length === 0 ? h('p', { class: 'muted dash-empty' }, 'No announcements yet. News from the team will show here.')
+        : h('ul', { class: 'ann-list' }, annShown.map((a) => {
           const fresh = isNew(a.created_at);
-          return h('li', { class: `ann${fresh ? ' is-new' : ''}` },
+          return h('li', { class: `ann${a.pinned ? ' is-pinned' : fresh ? ' is-new' : ''}` },
             h('div', { class: 'ann-top' },
               h('span', { class: 'ann-title' }, a.title),
-              fresh ? pill('pill pill-yellow', '✨', 'New') : null),
+              // One tag at most, so the title keeps its room on a phone: "Pinned" wins over "New".
+              a.pinned ? pill('pill pill-pink', '📌', 'Pinned') : fresh ? pill('pill pill-yellow', '✨', 'New') : null),
             a.body ? h('p', { class: 'ann-body' }, a.body) : null,
             h('span', { class: 'ann-date' }, fmtDate(a.created_at)));
         })));
@@ -370,8 +388,8 @@ export async function home() {
   // Laptop: two columns. Phone: one column in its own order. The boxes are
   // moved (not copied), so the reading order always matches what you see.
   const left = [announcementsSec, progressSec, lessonSec];
-  const right = [linksSec, quizSec, badgeSec, helpSec].filter(Boolean);
-  const phoneOrder = [announcementsSec, linksSec, progressSec, lessonSec, quizSec, badgeSec, helpSec].filter(Boolean);
+  const right = [quizSec, badgeSec, linksSec, helpSec].filter(Boolean);
+  const phoneOrder = [announcementsSec, progressSec, lessonSec, quizSec, badgeSec, linksSec, helpSec].filter(Boolean);
   const grid = h('div', { class: 'dash-grid' });
   const wide = window.matchMedia('(min-width: 1024px)');
   const place = () => {
@@ -844,9 +862,10 @@ function celebrate(badge) {
 const PAGE_SIZE = 20;
 
 export async function announcements() {
-  const { data, error } = await sb.from('announcements').select('id, title, body, created_at')
-    .eq('published', true).order('created_at', { ascending: false }).order('id', { ascending: false });
-  if (error) return notice('error', errText(error));
+  const res = await sb.from('announcements').select('id, title, body, created_at, pinned, pinned_at')
+    .eq('published', true).order('pinned', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false });
+  if (res.error) return notice('error', errText(res.error));
+  const data = pinnedFirst(res.data);   // pinned ones stay at the top
   const head = pageHead('Announcements', { subtitle: 'News and updates from the team.' });
   if (data.length === 0) return h('div', { class: 'stack' }, head, emptyState('bell', 'No announcements yet', 'News from the team will appear here.'));
 
@@ -856,8 +875,9 @@ export async function announcements() {
   const showNext = () => {
     const next = data.slice(shown, shown + PAGE_SIZE);
     shown += next.length;
-    list.append(...next.map((a) => h('article', { class: 'card post' },
+    list.append(...next.map((a) => h('article', { class: `card post${a.pinned ? ' is-pinned' : ''}` },
       h('div', { class: 'post-meta' },
+        a.pinned ? pill('pill pill-pink', '📌', 'Pinned') : null,
         h('span', { class: 'inline-badge' }, icon('calendar', { size: 16 }), fmtDate(a.created_at)),
         isNew(a.created_at) ? pill('pill pill-yellow', '✨', 'New') : null),
       h('h2', {}, a.title),

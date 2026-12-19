@@ -1,8 +1,9 @@
 // =====================================================================
 //  Admin: "Links & files". Buttons that open the team's Google Sheets,
-//  Excel files, Drive folders, forms... Each link is for active people
-//  (their Home page) or for admins only (the admin dashboard).
-//  The database decides who can read each link (RLS on public.links).
+//  Excel files, Drive folders, forms... One list, in the order the admin
+//  chooses. Each link is for active people (their Home page), for admins
+//  (the admin dashboard) or for both: audience 'volunteers', 'admins' or
+//  'both'. The database decides who can read each link (RLS on public.links).
 // =====================================================================
 import { sb } from '../supabase.js';
 import {
@@ -12,10 +13,18 @@ import { icon } from '../icons.js';
 import { W } from '../words.js';
 import { LINK_COLORS, linkButton, linkKind } from '../links.js';
 
-const GROUPS = [
-  { audience: 'volunteers', title: () => `For ${W.people}`, where: () => `Shown on the Home page of active ${W.people}.` },
-  { audience: 'admins', title: () => 'For admins only', where: () => `Shown only on the admin dashboard. ${W.People} can never open this list.` },
-];
+const forPeople = (audience) => audience === 'volunteers' || audience === 'both';
+const forAdmins = (audience) => audience === 'admins' || audience === 'both';
+/** The two tick boxes as one database value (null when neither is ticked). */
+const audienceOf = (people, admins) => (people && admins ? 'both' : people ? 'volunteers' : admins ? 'admins' : null);
+
+/** Who can see a link, in words (the colour is only extra). */
+function audiencePills(audience) {
+  return [
+    forPeople(audience) ? pill('pill pill-sky', '👥', W.People) : null,
+    forAdmins(audience) ? pill('pill pill-brand', '🛡️', 'Admins') : null,
+  ];
+}
 
 export async function page() {
   const pageEl = h('div', { class: 'stack' });
@@ -28,9 +37,9 @@ export async function page() {
     draw();
   }
 
-  const inGroup = (audience) => links.filter((l) => l.audience === audience);
+  const lastPosition = () => links.reduce((m, l) => Math.max(m, l.position || 0), 0);
 
-  /** Save a new order for one group: positions 10, 20, 30... */
+  /** Save a new order: positions 10, 20, 30... */
   async function saveOrder(list) {
     const jobs = list.map((l, i) => ({ l, pos: (i + 1) * 10 })).filter(({ l, pos }) => l.position !== pos)
       .map(({ l, pos }) => sb.from('links').update({ position: pos }).eq('id', l.id));
@@ -40,7 +49,7 @@ export async function page() {
   }
 
   async function move(link, step, btn) {
-    const list = inGroup(link.audience);
+    const list = links.slice();
     const i = list.indexOf(link);
     const j = i + step;
     if (j < 0 || j >= list.length) return;
@@ -73,9 +82,9 @@ export async function page() {
     });
   }
 
-  function editor(link, audience = 'volunteers') {
+  function editor(link) {
     const isNew = !link;
-    const row = link || { title: '', url: '', note: '', color: 'teal', audience, published: true };
+    const row = link || { title: '', url: '', note: '', color: 'teal', audience: 'volunteers', published: true };
     const title = field('Title', { value: row.title, required: true, maxlength: 80, autocomplete: 'off', placeholder: 'e.g. Event logsheet' });
     const url = field('Link', {
       type: 'url', value: row.url, required: true, maxlength: 1000, autocomplete: 'off', inputmode: 'url',
@@ -93,13 +102,17 @@ export async function page() {
     }));
     const colorGroup = radios('link-color', LINK_COLORS.map((c) => ({ ...c, swatch: true })), row.color);
     const colorField = h('fieldset', { class: 'field fieldset' }, h('legend', {}, 'Colour'), colorGroup);
-    const audienceGroup = h('div', { class: 'choice-col', role: 'radiogroup' }, [
-      { value: 'volunteers', label: `Active ${W.people}`, sub: 'On their Home page' },
-      { value: 'admins', label: 'Admins only', sub: 'On the admin dashboard' },
-    ].map((o) => h('label', { class: 'choice choice-block', for: `link-aud-${o.value}` },
-      h('input', { type: 'radio', name: 'link-audience', id: `link-aud-${o.value}`, value: o.value, checked: o.value === row.audience }),
-      h('span', {}, h('strong', {}, o.label), h('span', { class: 'small muted block' }, o.sub)))));
-    const audienceField = h('fieldset', { class: 'field fieldset' }, h('legend', {}, 'Who can see it'), audienceGroup);
+    // Who can see it: tick one or both.
+    const forPeopleBox = h('input', { type: 'checkbox', id: 'link-aud-volunteers', checked: forPeople(row.audience), 'aria-describedby': 'link-aud-hint' });
+    const forAdminsBox = h('input', { type: 'checkbox', id: 'link-aud-admins', checked: forAdmins(row.audience), 'aria-describedby': 'link-aud-hint' });
+    const audienceOption = (input, label, sub) => h('label', { class: 'choice choice-block', for: input.id }, input,
+      h('span', {}, h('strong', {}, label), h('span', { class: 'small muted block' }, sub)));
+    const audienceField = h('fieldset', { class: 'field fieldset' },
+      h('legend', {}, 'Who can see it'),
+      h('p', { class: 'hint', id: 'link-aud-hint' }, 'Tick one or both.'),
+      h('div', { class: 'choice-col' },
+        audienceOption(forPeopleBox, `Active ${W.people}`, 'On their Home page'),
+        audienceOption(forAdminsBox, 'Admins', 'On the admin dashboard')));
     const shown = h('input', { type: 'checkbox', id: 'link-shown', checked: row.published });
     const shownField = h('label', { class: 'check', for: 'link-shown' }, shown, h('span', {}, 'Show this link on the website'));
 
@@ -109,7 +122,7 @@ export async function page() {
       url: url.input.value.trim(),
       note: note.input.value.trim(),
       color: colorGroup.querySelector('input:checked')?.value || 'teal',
-      audience: audienceGroup.querySelector('input:checked')?.value || 'volunteers',
+      audience: audienceOf(forPeopleBox.checked, forAdminsBox.checked),
       published: shown.checked,
     });
     const drawPreview = () => {
@@ -133,6 +146,11 @@ export async function page() {
       const v = values();
       const safe = safeUrl(v.url);
       if (!v.title) { msg.replaceChildren(notice('error', 'Please give the link a title.')); title.input.focus(); return; }
+      if (!v.audience) {
+        msg.replaceChildren(notice('error', `Tick who can see it: Active ${W.people}, Admins, or both.`));
+        forPeopleBox.focus();
+        return;
+      }
       if (!safe || !safe.startsWith('https://') || /\s/.test(v.url)) {
         msg.replaceChildren(notice('error', 'The link must be a full web address that starts with https:// (copy it from the file’s Share button).'));
         url.input.focus();
@@ -144,16 +162,19 @@ export async function page() {
         const row2 = { ...v, url: safe };
         let error;
         if (isNew) {
-          const group = inGroup(v.audience);
-          row2.position = (group.reduce((m, l) => Math.max(m, l.position || 0), 0)) + 10;
+          row2.position = lastPosition() + 10;   // new links go at the end
           ({ error } = await sb.from('links').insert(row2));
         } else {
-          if (v.audience !== row.audience) {   // moved to the other list: put it at the end
-            row2.position = inGroup(v.audience).reduce((m, l) => Math.max(m, l.position || 0), 0) + 10;
-          }
           ({ error } = await sb.from('links').update(row2).eq('id', row.id));
         }
-        if (error) { msg.replaceChildren(notice('error', errText(error))); return; }
+        if (error) {
+          // "both" needs the newest schema.sql (an older database only knows one or the other).
+          const oldDatabase = error.code === '23514' && /audience/.test(String(error.message || ''));
+          msg.replaceChildren(oldDatabase
+            ? notice('error', 'To show a link to both, the database needs the latest supabase/schema.sql: open the Supabase SQL Editor, paste the whole file and press Run (see SETUP.md).')
+            : notice('error', errText(error), schemaHint(error)));
+          return;
+        }
         dlg.close();
         toast(isNew ? 'Link added.' : 'Saved.', 'ok');
         await load();
@@ -176,6 +197,8 @@ export async function page() {
       h('div', { class: 'link-item-main' },
         linkButton(link) || h('p', { class: 'small' }, link.title),
         h('div', { class: 'link-item-meta' },
+          h('span', { class: 'sr-only' }, 'Who can see it: '),
+          audiencePills(link.audience),
           link.published ? pill('pill pill-lime', '✅', 'Shown') : pill('pill pill-yellow', '🙈', 'Hidden'),
           h('span', { class: 'small muted' }, kind.label))),
       h('div', { class: 'row-actions link-item-actions' },
@@ -195,18 +218,16 @@ export async function page() {
       }),
       notice('info', 'This page only keeps the link. Who can open the file itself is set in the file’s own Share settings ',
         '(for example in Google Drive: Share, then General access), so check those too.'),
-      GROUPS.map((g) => {
-        const list = inGroup(g.audience);
-        return h('section', { class: 'stack-sm', 'aria-labelledby': `links-${g.audience}` },
+      links.length === 0
+        ? emptyState('link', 'No links yet', `Add a link to a logsheet, form or folder. Then tick who can see it: active ${W.people}, admins, or both.`)
+        : h('section', { class: 'stack-sm', 'aria-labelledby': 'links-all' },
           h('div', { class: 'group-head' },
-            h('div', {}, h('h2', { id: `links-${g.audience}` }, g.title()), h('p', { class: 'small muted' }, g.where())),
-            h('button', { class: 'btn btn-small btn-outline', type: 'button', onclick: () => editor(null, g.audience) },
-              icon('plus', { size: 16 }), 'Add')),
-          list.length === 0
-            ? emptyState('link', 'No links yet', g.audience === 'volunteers'
-              ? `Add a link to a logsheet or form that ${W.people} use.` : 'Add a link that only admins need, such as a planning sheet.')
-            : h('ul', { class: 'item-list' }, list.map((l, i) => linkItem(l, i, list.length))));
-      }));
+            h('div', {},
+              h('h2', { id: 'links-all' }, `Your links (${links.length})`),
+              h('p', { class: 'small muted' },
+                h('span', { 'aria-hidden': 'true' }, '👥 '), h('strong', {}, W.People), `: on the Home page of active ${W.people}. `,
+                h('span', { 'aria-hidden': 'true' }, '🛡️ '), h('strong', {}, 'Admins'), `: on the admin dashboard. ${W.People} never receive a link that is only for admins.`))),
+          h('ul', { class: 'item-list' }, links.map((l, i) => linkItem(l, i, links.length)))));
   }
 
   await load();
