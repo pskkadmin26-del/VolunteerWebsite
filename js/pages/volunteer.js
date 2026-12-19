@@ -86,7 +86,8 @@ const LINKS_SHOWN = 5;       // more links sit behind "Show all"
 const SLIDE_MS = 4500;       // the lessons row moves on every 4.5 seconds
 const isNew = (value) => daysSince(value) <= NEW_DAYS;
 const RAIL_TONES = ['sky', 'lime', 'yellow', 'pink'];
-const ANN_SHOWN = 2;         // Home shows every pinned announcement, then the newest, at least 2 in all
+const ANN_HOME = 6;          // Home shows 6 announcements: the pinned ones first, then the newest
+const ANN_PER_SLIDE = 3;     // on a phone they sit 3 to a slide; a swipe shows the rest
 export const MAX_PINS = 3;   // the database refuses a 4th pinned announcement
 
 /** Pinned announcements first (the newest pin on top), then the newest. */
@@ -213,6 +214,40 @@ function lessonRail(lessons, done) {
   };
 }
 
+/**
+ * Arrows and dots under a list that slides sideways on a phone, a few items
+ * to a slide. It never moves by itself, so there's time to read. Wider
+ * screens show the whole list at once, and the CSS hides these.
+ */
+function slidePager(list, perSlide, what) {
+  const items = list.children;
+  const slides = Math.ceil(items.length / perSlide);
+  const dots = h('div', { class: 'dots', 'aria-hidden': 'true' },
+    Array.from({ length: slides }, (_, i) => h('span', { class: i === 0 ? 'on' : null })));
+  const prev = h('button', { class: 'icon-btn rail-btn', type: 'button', 'aria-label': `Previous ${what}`, disabled: true },
+    icon('chevronLeft', { size: 20 }));
+  const next = h('button', { class: 'icon-btn rail-btn', type: 'button', 'aria-label': `Next ${what}` },
+    icon('chevronRight', { size: 20 }));
+
+  const step = () => (items.length > perSlide ? items[perSlide].offsetLeft - items[0].offsetLeft : list.clientWidth);   // one slide
+  const atEnd = () => list.scrollLeft >= list.scrollWidth - list.clientWidth - 4;
+  const index = () => (atEnd() ? slides - 1 : Math.max(0, Math.min(slides - 1, Math.round(list.scrollLeft / Math.max(1, step())))));
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const goTo = (i) => list.scrollTo({ left: Math.max(0, Math.min(slides - 1, i)) * step(), behavior: reduceMotion ? 'auto' : 'smooth' });
+  const paint = () => {
+    const at = index();
+    [...dots.children].forEach((d, i) => d.classList.toggle('on', i === at));
+    prev.disabled = list.scrollLeft <= 4;
+    next.disabled = atEnd();
+  };
+  list.addEventListener('scroll', () => requestAnimationFrame(paint), { passive: true });
+  prev.addEventListener('click', () => goTo(index() - 1));
+  next.addEventListener('click', () => goTo(index() + 1));
+  // Turning the phone, or the page being laid out again, can move the list without a scroll.
+  if ('ResizeObserver' in window) new ResizeObserver(() => { if (list.isConnected) paint(); }).observe(list);
+  return h('div', { class: 'slide-pager' }, prev, dots, next);
+}
+
 function quizRow(q) {
   const closes = new Date(q.closes_at).getTime();
   const opens = new Date(q.opens_at).getTime();
@@ -255,10 +290,10 @@ function pickQuizzes(list) {
 export async function home() {
   const p = state.profile;
   const [annRes, linkRes, lessonRes, progressRes, quizRes, badgeRes] = await Promise.all([
-    // Pinned ones first (3 at most), then the newest: 5 rows always hold every pin plus 2 more.
+    // Pinned ones first (3 at most), then the newest: 6 in all.
     sb.from('announcements').select('id, title, body, created_at, pinned, pinned_at').eq('published', true)
       .order('pinned', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false })
-      .limit(MAX_PINS + ANN_SHOWN),
+      .limit(ANN_HOME),
     sb.from('links').select('id, title, url, note, color').in('audience', ['volunteers', 'both']).eq('published', true)
       .order('position').order('id'),
     sb.from('lessons').select('id, title, video_url').eq('published', true).order('position').order('id'),
@@ -279,24 +314,26 @@ export async function home() {
     h('div', { class: 'dash-hello-row' }, statusPill(p.status),
       since ? h('span', { class: 'small muted' }, `${W.Person} since ${fmtDate(since)}`) : null));
 
-  // Announcements: every pinned one first, then the newest (at least 2 in all)
-  const annSorted = annRes.error ? [] : pinnedFirst(annRes.data);
-  const annPinned = annSorted.filter((a) => a.pinned);
-  const annShown = [...annPinned, ...annSorted.filter((a) => !a.pinned).slice(0, Math.max(0, ANN_SHOWN - annPinned.length))];
+  // Announcements: the pinned ones first, then the newest, 6 in all. On a
+  // phone they sit 3 to a slide (a swipe shows the rest); wider screens show
+  // them all at once. "See all" opens every announcement in full.
+  const annShown = annRes.error ? [] : pinnedFirst(annRes.data).slice(0, ANN_HOME);
+  const annSlides = annShown.length > ANN_PER_SLIDE;
+  const annList = h('ul', { class: `ann-list${annSlides ? ' ann-slides' : ''}` }, annShown.map((a) => {
+    const fresh = isNew(a.created_at);
+    return h('li', { class: `ann${a.pinned ? ' is-pinned' : fresh ? ' is-new' : ''}` },
+      h('span', { class: 'ann-title' }, a.title),
+      a.body ? h('p', { class: 'ann-body' }, a.body) : null,
+      h('div', { class: 'ann-foot' },
+        h('span', { class: 'ann-date' }, fmtDate(a.created_at)),
+        // One tag at most: "Pinned" wins over "New".
+        a.pinned ? pill('pill pill-pinned', '📌', 'Pinned') : fresh ? pill('pill pill-yellow', '✨', 'New') : null));
+  }));
   const announcementsSec = h('section', { class: 'card dash-sec', 'aria-labelledby': 'home-ann' },
     secHead('bell', 'sky', 'Announcements', 'home-ann', seeAll('#/announcements', 'See all', 'See all announcements')),
     annRes.error ? loadError(annRes.error)
       : annShown.length === 0 ? h('p', { class: 'muted dash-empty' }, 'No announcements yet. News from the team will show here.')
-        : h('ul', { class: 'ann-list' }, annShown.map((a) => {
-          const fresh = isNew(a.created_at);
-          return h('li', { class: `ann${a.pinned ? ' is-pinned' : fresh ? ' is-new' : ''}` },
-            h('div', { class: 'ann-top' },
-              h('span', { class: 'ann-title' }, a.title),
-              // One tag at most, so the title keeps its room on a phone: "Pinned" wins over "New".
-              a.pinned ? pill('pill pill-pinned', '📌', 'Pinned') : fresh ? pill('pill pill-yellow', '✨', 'New') : null),
-            a.body ? h('p', { class: 'ann-body' }, a.body) : null,
-            h('span', { class: 'ann-date' }, fmtDate(a.created_at)));
-        })));
+        : [annList, annSlides ? slidePager(annList, ANN_PER_SLIDE, 'announcements') : null]);
 
   // Files & links
   let linksSec = null;
