@@ -429,6 +429,162 @@ set role authenticated;
 select t.ok(public.is_admin() and not public.is_owner(), 'Helper admin with 2FA code (aal2): is admin, not owner');
 reset role;
 
+-- ==================================================================
+-- SETTINGS, AREAS and LINKS (Settings page, sign-up areas, Files & links)
+-- ==================================================================
+reset role;
+select t.logout();
+update public.profiles set status = 'inactive' where email = 'inactive@test.local';
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-0000000000c3', 'pending2@test.local', '{"full_name":"Still Pending"}');
+insert into public.links (title, url, audience, published) values
+ ('TEST logsheet', 'https://docs.google.com/spreadsheets/d/abc/edit', 'volunteers', true),
+ ('TEST hidden',   'https://drive.google.com/drive/folders/x',        'volunteers', false),
+ ('TEST admin',    'https://docs.google.com/spreadsheets/d/adm/edit', 'admins',     true);
+select t.ok((select count(*) from public.settings) = 1, 'Settings: exactly one row');
+select t.fails($$insert into public.settings (id) values (2)$$, 'Settings: a second row is refused');
+select t.ok((select count(*) from public.areas where state = 'Sabah') = 30, 'Areas: Sabah starts with its 30 districts');
+select t.fails($$insert into public.areas (state, name) values ('Sabah', 'kota kinabalu')$$, 'Areas: the same name twice in one state is refused');
+select t.fails($$insert into public.areas (state, name) values ('Atlantis', 'X')$$, 'Areas: unknown state refused');
+select t.fails($$insert into public.links (title, url) values ('X', 'http://example.org')$$, 'Links: http:// refused');
+select t.fails($$insert into public.links (title, url) values ('X', 'javascript:alert(1)')$$, 'Links: javascript: refused');
+select t.fails($$insert into public.links (title, url) values ('X', 'https://exa mple.org')$$, 'Links: a space in the link refused');
+select t.fails($$insert into public.links (title, url, color) values ('X', 'https://example.org', 'red')$$, 'Links: unknown colour refused');
+select t.fails($$update public.profiles set state = 'Atlantis' where email = 'v1@test.local'$$, 'Profiles: unknown state refused');
+
+set role anon;
+select t.ok((select signups_open from public.settings), 'anon: reads the public settings (footer contact, sign-ups open)');
+select t.ok((select count(*) from public.areas) >= 30, 'anon: reads the area lists (sign-up form)');
+select t.fails('select * from public.links', 'anon: cannot read links');
+select t.fails('select * from public.setting_changes', 'anon: cannot read who changed settings');
+select t.fails($$update public.settings set signups_open = false$$, 'anon: cannot change settings');
+select t.fails($$insert into public.areas (state, name) values ('Sabah', 'Test town')$$, 'anon: cannot add areas');
+select t.fails($$select public.admin_rename_area(1, 'X')$$, 'anon: cannot rename areas');
+reset role;
+
+select t.login('00000000-0000-0000-0000-000000000001');
+set role authenticated;
+select t.ok((select count(*) from public.links where title like 'TEST %') = 1
+            and (select min(title) from public.links where title like 'TEST %') = 'TEST logsheet',
+            'V1: sees only shown links for volunteers (not hidden ones, not admin-only ones)');
+select t.ok((select count(*) from public.setting_changes) = 0, 'V1: cannot read who changed settings');
+select t.fails($$insert into public.links (title, url) values ('X', 'https://example.org')$$, 'V1: cannot add links');
+select t.fails($$insert into public.areas (state, name) values ('Sabah', 'Test town')$$, 'V1: cannot add areas');
+select t.fails($$select public.admin_rename_area((select min(id) from public.areas), 'X')$$, 'V1: cannot rename areas');
+do $$ begin
+  update public.settings set allow_on_break = true, signups_open = false, contact_email = 'evil@example.org';
+  update public.links set url = 'https://evil.example' where title like 'TEST %';
+  delete from public.links where title like 'TEST %';
+  delete from public.areas where state = 'Sabah';
+end $$;
+reset role;
+select t.ok((select not allow_on_break and signups_open and contact_email = '' from public.settings), 'V1: cannot change settings');
+select t.ok((select count(*) from public.links where title like 'TEST %') = 3
+            and not exists (select 1 from public.links where url like '%evil%'), 'V1: cannot change or delete links');
+select t.ok((select count(*) from public.areas where state = 'Sabah') = 30, 'V1: cannot remove areas');
+select t.ok(not exists (select 1 from public.setting_changes), 'V1: cannot put their name on the "Last changed by" log');
+
+-- The Settings switches let people on a break / inactive use the website.
+select t.login('00000000-0000-0000-0000-000000000005');   -- on a break
+set role authenticated;
+select t.ok(not public.is_active() and (select count(*) from public.links) = 0, 'On break, switch off: no access, no links');
+reset role;
+select t.logout();
+update public.settings set allow_on_break = true;
+select t.login('00000000-0000-0000-0000-000000000005');
+set role authenticated;
+select t.ok(public.is_active() and not public.is_admin(), 'On break, switch on: may use the website, still not admin');
+select t.ok((select count(*) from public.lessons where title like 'TEST %') = 1
+            and (select count(*) from public.links where title like 'TEST %') = 1, 'On break, switch on: sees lessons and links');
+select t.ok((select status from public.profiles) = 'on_break', 'On break, switch on: keeps the "On break" status');
+reset role;
+select t.login('00000000-0000-0000-0000-000000000004');   -- inactive
+set role authenticated;
+select t.ok(not public.is_active(), 'Inactive: still shut out while only the on-break switch is on');
+reset role;
+select t.logout();
+update public.settings set allow_inactive = true;
+select t.login('00000000-0000-0000-0000-000000000004');
+set role authenticated;
+select t.ok(public.is_active() and (select count(*) from public.lessons where title like 'TEST %') = 1,
+            'Inactive, switch on: may use the website');
+reset role;
+select t.login('00000000-0000-0000-0000-0000000000c3');   -- pending
+set role authenticated;
+select t.ok((select status from public.profiles) = 'pending' and not public.is_active()
+            and (select count(*) from public.lessons) + (select count(*) from public.links) = 0,
+            'Pending: never let in, even with both switches on');
+reset role;
+select t.logout();
+update public.profiles set status = 'on_break' where email = 'helper@test.local';
+select t.login('00000000-0000-0000-0000-00000000000b', 'aal2');
+set role authenticated;
+select t.ok(public.is_active() and not public.is_admin(), 'Admin on a break (switch on): volunteer pages only, no admin powers');
+reset role;
+select t.logout();
+update public.profiles set status = 'active' where email = 'helper@test.local';
+update public.settings set allow_on_break = false, allow_inactive = false;
+
+-- Sign-ups closed: the database refuses new accounts (also ones made in the dashboard).
+update public.settings set signups_open = false;
+select t.fails($$insert into auth.users (id, email, raw_user_meta_data)
+                 values ('00000000-0000-0000-0000-0000000000c1', 'closed@test.local', '{"full_name":"Late"}')$$,
+               'Sign-ups closed: new accounts are refused');
+update public.settings set signups_open = true;
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-0000000000c1', 'open@test.local',
+    '{"full_name":"On time","state":"Sabah","area":"Papar","role":"owner","status":"active"}'),
+ ('00000000-0000-0000-0000-0000000000c2', 'nostate@test.local', '{"full_name":"No state","state":"Atlantis"}');
+select t.ok((select state = 'Sabah' and area = 'Papar' and role = 'volunteer' and status = 'pending'
+             from public.profiles where id = '00000000-0000-0000-0000-0000000000c1'),
+            'Sign-ups open: state and area saved; still a pending volunteer');
+select t.ok((select state = '' from public.profiles where id = '00000000-0000-0000-0000-0000000000c2'),
+            'Sign-up with an unknown state: the state is left empty');
+
+-- Admins
+select t.login('00000000-0000-0000-0000-00000000000a', 'aal1');   -- owner, password only
+set role authenticated;
+do $$ begin update public.settings set signups_open = false; end $$;
+reset role;
+select t.ok((select signups_open from public.settings), 'Owner without the 2FA code (aal1): cannot change settings');
+
+select t.login('00000000-0000-0000-0000-00000000000a', 'aal2');
+set role authenticated;
+update public.settings set contact_whatsapp = '60123456789', contact_email = 'help@test.local';
+select t.ok((select contact_whatsapp = '60123456789' from public.settings), 'Owner: changes the "Need help?" contact');
+select t.ok((select changed_by = '00000000-0000-0000-0000-00000000000a' from public.setting_changes where key = 'contact'),
+            'Owner: the change is logged with who made it');
+select t.fails($$update public.settings set contact_whatsapp = '+60 12-345'$$, 'Owner: WhatsApp number must be digits only');
+select t.fails($$update public.settings set contact_email = 'not an email'$$, 'Owner: email is checked');
+select t.fails($$update public.settings set areas_seeded = false$$, 'Owner: cannot change the internal areas_seeded flag');
+insert into public.areas (state, name) values ('Sarawak', 'Kuching');
+select t.ok((select count(*) from public.areas where state = 'Sarawak') = 1, 'Owner: adds an area');
+select t.ok((select changed_by = '00000000-0000-0000-0000-00000000000a' from public.setting_changes where key = 'areas'),
+            'Owner: area changes are logged');
+insert into public.links (title, url, audience, published) values ('TEST new', 'https://forms.gle/abc', 'admins', true);
+select t.ok((select count(*) from public.links where title like 'TEST %') = 4, 'Owner: sees every link (hidden and admin-only too)');
+reset role;
+select t.logout();
+update public.profiles set state = 'Sabah', area = 'Papar' where email = 'v1@test.local';
+select t.login('00000000-0000-0000-0000-00000000000a', 'aal2');
+set role authenticated;
+select t.fails($$select public.admin_rename_area((select id from public.areas where state = 'Sabah' and name = 'Papar'), 'tuaran')$$,
+               'Owner: cannot rename an area to a name already in the list');
+select t.ok(public.admin_rename_area((select id from public.areas where state = 'Sabah' and name = 'Papar'), 'Papar Town') = 2,
+            'Owner: renames an area; the 2 people who chose it move with it');
+reset role;
+select t.ok((select area from public.profiles where email = 'v1@test.local') = 'Papar Town', 'Rename: the volunteer''s area changed too');
+
+select t.login('00000000-0000-0000-0000-00000000000b', 'aal2');
+set role authenticated;
+select t.ok((select count(*) from public.setting_changes) >= 2, 'Helper admin: reads who changed settings');
+update public.settings set allow_on_break = true;
+select t.ok((select allow_on_break from public.settings), 'Helper admin: can change settings');
+update public.settings set allow_on_break = false;
+delete from public.links where title = 'TEST new';
+select t.ok(not exists (select 1 from public.links where title = 'TEST new'), 'Helper admin: deletes a link');
+reset role;
+
 -- ------------------------------------------------------------------
 -- Every public table has RLS on
 -- ------------------------------------------------------------------
@@ -447,5 +603,10 @@ delete from auth.users where email like '%@test.local';
 delete from public.quizzes where title like 'TEST %';
 delete from public.lessons where title like 'TEST %';
 delete from public.announcements where title like 'TEST %';
+delete from public.links where title like 'TEST %';
+delete from public.areas where state = 'Sarawak';
+update public.areas set name = 'Papar' where state = 'Sabah' and name = 'Papar Town';
+update public.settings set contact_whatsapp = '', contact_email = '', allow_on_break = false, allow_inactive = false, signups_open = true;
+delete from public.setting_changes;
 drop schema t cascade;
 \echo ALL SECURITY TESTS PASSED

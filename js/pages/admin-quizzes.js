@@ -10,6 +10,7 @@ import {
 import { icon } from '../icons.js';
 import { badgeSvg } from '../badges.js';
 import { downloadCsv } from '../csv.js';
+import { W, countPeople } from '../words.js';
 
 function quizStatus(q) {
   if (!q.published) return pill('pill pill-yellow', '⏳', 'Draft');
@@ -188,7 +189,7 @@ export async function builder({ id }, { go }) {
           h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Remove level ${i + 1}`,
             onclick: () => { levels.splice(i, 1); drawLevels(); } }, icon('trash', { size: 18 })));
       }),
-      h('p', { class: 'hint' }, '0% means "completed the quiz". Volunteers get one badge per quiz: the highest level they reach.'),
+      h('p', { class: 'hint' }, `0% means "completed the quiz". ${W.People} get one badge per quiz: the highest level they reach.`),
       h('button', { type: 'button', class: 'btn btn-small btn-outline', onclick: () => {
         const first = badges.find((b) => b.enabled);
         if (!first) { toast('Switch on or create a badge first.', 'error'); return; }
@@ -315,7 +316,7 @@ export async function builder({ id }, { go }) {
       msg.replaceChildren(notice('error', 'Badge levels must be different whole numbers from 0 to 100.')); return;
     }
     if (questionsChanged && attemptCount > 0 && !(await confirmBox(
-      `${attemptCount} volunteer(s) have already taken this quiz. Their saved marks and badges will NOT change, but they were marked against the old questions.`,
+      `${countPeople(attemptCount)} already took this quiz. Their saved marks and badges will NOT change, but they were marked against the old questions.`,
       { title: 'Save the new questions anyway?', ok: 'Save anyway' }))) return;
 
     busy(saveBtn, async () => {
@@ -353,8 +354,8 @@ export async function builder({ id }, { go }) {
     h('section', { class: 'card form' },
       h('h2', {}, 'Settings'),
       title.wrap, desc.wrap, h('div', { class: 'grid-2' }, opens.wrap, closes.wrap), limit.wrap,
-      h('label', { class: 'check', for: 'qz-pub' }, published, ' Published (active volunteers can see it while it is open)'),
-      h('fieldset', { class: 'field' }, h('legend', {}, 'Show marks to volunteers'),
+      h('label', { class: 'check', for: 'qz-pub' }, published, ` Published (active ${W.people} can see it while it is open)`),
+      h('fieldset', { class: 'field' }, h('legend', {}, `Show marks to ${W.people}`),
         h('label', { class: 'check', for: 'mm-now' }, modeNow, ' Right after they submit'),
         h('label', { class: 'check', for: 'mm-later' }, modeLater, ' Only after I tap "Release marks"'),
         quiz.marks_mode === 'on_release' ? h('p', { class: 'small' }, quiz.marks_released ? '✅ Marks have been released.' : '⏳ Marks not released yet (see Results).') : null)),
@@ -364,7 +365,7 @@ export async function builder({ id }, { go }) {
       levelsBox),
     h('section', { class: 'stack' },
       questionCount,
-      attemptCount ? notice('warn', `${attemptCount} volunteer(s) have already started or taken this quiz. Changing questions now will not change their marks.`) : null,
+      attemptCount ? notice('warn', `${countPeople(attemptCount)} already started or took this quiz. Changing questions now will not change their marks.`) : null,
       questionsBox),
     h('section', { class: 'card form band-sky' },
       h('h2', {}, icon('file', { size: 20 }), ' Paste from Excel or Google Sheets'),
@@ -399,7 +400,7 @@ export async function results({ id }, { go }) {
   const quiz = quizRes.data;
   const attempts = new Map(attRes.data.map((a) => [a.user_id, a]));
   const badgeOf = new Map(badgeRes.data.map((b) => [b.user_id, b.badges]));
-  // Every active volunteer, plus anyone else who has an attempt.
+  // Everyone who is active, plus anyone else who has an attempt.
   const people = peopleRes.data.filter((p) => p.status === 'active' || attempts.has(p.id));
 
   const submitted = attRes.data.filter((a) => a.submitted_at);
@@ -422,7 +423,7 @@ export async function results({ id }, { go }) {
   }
 
   async function release(btn) {
-    if (!(await confirmBox('Volunteers will see their marks and badges for this quiz.', { title: 'Release marks now?', ok: 'Release marks' }))) return;
+    if (!(await confirmBox(`${W.People} will see their marks and badges for this quiz.`, { title: 'Release marks now?', ok: 'Release marks' }))) return;
     await busy(btn, async () => {
       const { error } = await sb.from('quizzes').update({ marks_released: true }).eq('id', quizId);
       if (error) { toast(errText(error), 'error'); return; }
@@ -460,13 +461,13 @@ export async function results({ id }, { go }) {
       statTile('chart', avgMark === null ? 'Average mark' : `Average mark (${avgMark.toFixed(1)} / ${maxScore})`, avgPct === null ? '–' : `${Math.round(avgPct)}%`, 'sky'),
       statTile('users', 'Submitted', String(submitted.length), 'brand')),
     quiz.marks_mode === 'on_release'
-      ? (quiz.marks_released ? notice('ok', 'Marks released: volunteers can see their marks and badges.')
-        : notice('warn', h('span', {}, 'Marks are hidden from volunteers until you release them.'), releaseBtn))
-      : notice('info', 'Marks are shown to volunteers straight after they submit.'),
+      ? (quiz.marks_released ? notice('ok', `Marks released: ${W.people} can see their marks and badges.`)
+        : notice('warn', h('span', {}, `Marks are hidden from ${W.people} until you release them.`), releaseBtn))
+      : notice('info', `Marks are shown to ${W.people} straight after they submit.`),
     h('div', { class: 'table-wrap responsive', tabindex: '0', role: 'region', 'aria-label': 'Results' },
       h('table', { class: 'table' },
-        h('thead', {}, h('tr', {}, ['Volunteer', 'Result', 'Mark', 'Submitted', 'Badge', ''].map((t) => h('th', { scope: 'col' }, t || h('span', { class: 'sr-only' }, 'Actions'))))),
-        h('tbody', {}, people.length === 0 ? h('tr', {}, h('td', { colspan: 6 }, emptyState('users', 'No active volunteers yet', ''))) : people.map((p) => {
+        h('thead', {}, h('tr', {}, [W.Person, 'Result', 'Mark', 'Submitted', 'Badge', ''].map((t) => h('th', { scope: 'col' }, t || h('span', { class: 'sr-only' }, 'Actions'))))),
+        h('tbody', {}, people.length === 0 ? h('tr', {}, h('td', { colspan: 6 }, emptyState('users', `No active ${W.people} yet`, ''))) : people.map((p) => {
           const a = attempts.get(p.id);
           const done = a?.submitted_at;
           const badge = badgeOf.get(p.id);

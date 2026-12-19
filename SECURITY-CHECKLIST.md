@@ -70,6 +70,7 @@ Log out, then paste the setup lines again (skip the `me` line).
 |---|---|---|---|
 | 24 | Count only | `await show(c.rpc('active_volunteer_count'))` | A number |
 | 25 | Nothing else | `await show(c.from('profiles').select('*'))` | ⛔ BLOCKED (permission denied) |
+| 25b | No links | `await show(c.from('links').select('*'))` | ⛔ BLOCKED (permission denied) |
 
 ## As a helper admin
 
@@ -85,6 +86,28 @@ Make test1 an admin (owner: **Volunteers → Make admin**), log in as test1, and
 | 33 | No code needed | Log out, log in again as test1 | The admin pages open without asking for a two-factor code |
 
 Afterwards, as owner: **Admin team → Remove admin** for test1.
+
+## Settings, links and areas
+
+As **test1** (active volunteer), paste the setup lines again.
+
+| # | Check | Paste | Expected |
+|---|---|---|---|
+| 34 | Can't change settings | `await show(c.from('settings').update({ signups_open: false }).eq('id', 1).select())` | `[]` (0 rows changed) |
+| 35 | Can't see who changed settings | `await show(c.from('setting_changes').select('*'))` | `[]` |
+| 36 | Sees only the links meant for volunteers | `await show(c.from('links').select('title, audience, published'))` | Only rows with `audience: "volunteers"` and `published: true`; no admin-only links |
+| 37 | Can't add links | `await show(c.from('links').insert({ title: 'X', url: 'https://example.org' }))` | ⛔ BLOCKED (row-level security) |
+| 38 | Can't change the area lists | `await show(c.from('areas').delete().eq('state', 'Sabah').select())` then `await show(c.rpc('admin_rename_area', { p_area_id: 1, p_new_name: 'X' }))` | `[]`, then ⛔ BLOCKED: Admins only |
+
+As **admin**, on the website:
+
+| # | Check | Expected |
+|---|---|---|
+| 39 | Links & files → New link with a link that starts with `http://` | Refused: it must start with `https://` (the database refuses it too) |
+| 40 | Settings → turn on **Volunteers on break can use the website**, put test1 on a break, then open the site as test1 | test1 sees the Home page and lessons, still marked "On break", and no admin pages. Turn the switch off: test1 sees only the on-break page again |
+| 41 | With both switches on, open the site as **test3** (pending) | Still only the "Waiting for admin approval" page |
+
+Afterwards turn the switches off again (if you want them off) and end test1's break.
 
 ## Owner two-factor
 
@@ -104,7 +127,7 @@ Afterwards, as owner: **Admin team → Remove admin** for test1.
 
 ## Automated tests (for developers)
 
-`supabase/tests/run_tests.sh` runs 115 of these checks automatically against a **local** PostgreSQL (never your real project), using a small stand-in for Supabase's `auth` schema:
+`supabase/tests/run_tests.sh` runs more than 160 of these checks automatically against a **local** PostgreSQL (never your real project), using a small stand-in for Supabase's `auth` schema:
 
 ```bash
 PGHOST=localhost PGPORT=5432 PGUSER=postgres ./supabase/tests/run_tests.sh

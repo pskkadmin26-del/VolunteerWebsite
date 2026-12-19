@@ -6,9 +6,10 @@
 import { CONFIG } from '../config.js';
 import { h, mount, notice, toast, skeleton, avatar, extLink, errText } from './ui.js';
 import { icon } from './icons.js';
+import { W } from './words.js';
 import {
   sb, libraryLoaded, isConfigured, state, refreshState, isLoggedIn, isActive, isAdmin, isAdminRole, isOwner,
-  adminNeedsCode, adminNeeds2fa,
+  adminNeedsCode, adminNeeds2fa, helpWhatsAppUrl, onSettingsChange,
 } from './supabase.js';
 import * as pub from './pages/public.js';
 import * as vol from './pages/volunteer.js';
@@ -16,12 +17,18 @@ import * as adm from './pages/admin.js';
 import * as quizAdmin from './pages/admin-quizzes.js';
 import * as badgeAdmin from './pages/admin-badges.js';
 import * as mfa from './pages/mfa.js';
+import * as settingsAdmin from './pages/admin-settings.js';
+import * as linksAdmin from './pages/admin-links.js';
+
+/** Logged in and allowed in: #/home shows their own Home page (dashboard). */
+const showOwnHome = () => isLoggedIn() && Boolean(state.profile) && isActive() && !adminNeeds2fa();
 
 // access: 'public' (anyone), 'guest' (logged out only), 'user' (any logged-in),
 //         'active' (active volunteers and admins), 'admin' (admins + owner), 'owner'
 // nav: which menu item to highlight on this page.
+// wide: the page uses the full width (true, false, or a function).
 const ROUTES = [
-  { path: 'home', title: 'Home', access: 'public', render: pub.home, wide: true },
+  { path: 'home', title: 'Home', access: 'public', render: (...args) => (showOwnHome() ? vol.home : pub.home)(...args), wide: () => !showOwnHome() },
   { path: 'register', title: 'Join us', access: 'guest', render: pub.register },
   { path: 'login', title: 'Log in', access: 'guest', render: pub.login },
   { path: 'forgot', title: 'Forgot password', access: 'guest', render: pub.forgot },
@@ -34,14 +41,16 @@ const ROUTES = [
   { path: 'quiz/:id', title: 'Quiz', access: 'active', render: vol.takeQuiz, nav: 'quizzes' },
   { path: 'announcements', title: 'Announcements', access: 'active', render: vol.announcements },
   { path: 'admin', title: 'Dashboard', access: 'admin', render: adm.dashboard },
-  { path: 'admin/volunteers', title: 'Volunteers', access: 'admin', render: adm.volunteers },
+  { path: 'admin/volunteers', title: W.People, access: 'admin', render: adm.volunteers },
   { path: 'admin/lessons', title: 'Lessons', access: 'admin', render: adm.lessons },
   { path: 'admin/announcements', title: 'Announcements', access: 'admin', render: adm.announcements },
   { path: 'admin/quizzes', title: 'Quizzes', access: 'admin', render: quizAdmin.list },
   { path: 'admin/quiz/:id', title: 'Quiz builder', access: 'admin', render: quizAdmin.builder, nav: 'admin/quizzes' },
   { path: 'admin/quiz/:id/results', title: 'Quiz results', access: 'admin', render: quizAdmin.results, nav: 'admin/quizzes' },
   { path: 'admin/badges', title: 'Badges', access: 'admin', render: badgeAdmin.page },
+  { path: 'admin/links', title: 'Links & files', access: 'admin', render: linksAdmin.page },
   { path: 'admin/team', title: 'Admin team', access: 'owner', render: adm.team },
+  { path: 'admin/settings', title: 'Settings', access: 'admin', render: settingsAdmin.page },
 ];
 
 function matchRoute(hash) {
@@ -73,7 +82,7 @@ function homeFor() {
   if (!isLoggedIn()) return 'home';
   if (adminNeeds2fa()) return 'mfa';
   if (isAdmin()) return 'admin';
-  if (isActive()) return 'profile';
+  if (isActive()) return 'home';
   return 'status';
 }
 
@@ -85,11 +94,13 @@ const $ = (id) => document.getElementById(id);
 
 function navModel() {
   if (!isLoggedIn()) return { groups: [], tabs: [] };
+  // top: false = not in the laptop top bar (the name button opens My profile).
   const volunteerLinks = [
-    { path: 'profile', label: 'My profile', icon: 'user', tab: 'Profile' },
+    { path: 'home', label: 'Home', icon: 'home', tab: 'Home' },
     { path: 'learn', label: 'Learn', icon: 'book', tab: 'Learn' },
     { path: 'quizzes', label: 'Quizzes', icon: 'quiz', tab: 'Quizzes' },
-    { path: 'announcements', label: 'Announcements', icon: 'bell', tab: 'News' },
+    { path: 'announcements', label: 'Announcements', icon: 'bell' },
+    { path: 'profile', label: 'My profile', icon: 'user', tab: 'Profile', top: false },
   ];
   if (adminNeeds2fa()) {
     const label = adminNeedsCode() ? 'Enter 2FA code' : 'Set up 2FA';
@@ -98,23 +109,25 @@ function navModel() {
   if (isAdmin()) {
     const manage = [
       { path: 'admin', label: 'Dashboard', icon: 'grid', tab: 'Dashboard' },
-      { path: 'admin/volunteers', label: 'Volunteers', icon: 'users', tab: 'Volunteers' },
+      { path: 'admin/volunteers', label: W.People, icon: 'users', tab: W.People },
     ];
     if (isOwner()) manage.push({ path: 'admin/team', label: 'Admin team', icon: 'crown' });
+    manage.push({ path: 'admin/settings', label: 'Settings', icon: 'sliders' });
     const content = [
       { path: 'admin/lessons', label: 'Lessons', icon: 'edit' },
       { path: 'admin/announcements', label: 'Announcements', icon: 'bell', tab: 'Posts' },
       { path: 'admin/quizzes', label: 'Quizzes', icon: 'quiz', tab: 'Quizzes' },
       { path: 'admin/badges', label: 'Badges', icon: 'award' },
+      { path: 'admin/links', label: 'Links & files', icon: 'link' },
     ];
-    // What volunteers see, so admins can check their lessons and quizzes.
+    // What volunteers see, so admins can check their Home, lessons and quizzes.
     const asVolunteer = volunteerLinks.filter((l) => l.path !== 'profile').map((l) => ({ ...l, tab: undefined }));
     return {
       sidebar: true,
       groups: [
         { label: 'Manage', items: manage },
         { label: 'Content', items: content },
-        { label: 'Volunteer view', items: asVolunteer },
+        { label: `${W.Person} view`, items: asVolunteer },
         { label: 'My account', items: [
           { path: 'profile', label: 'My profile', icon: 'user' },
           // Only the owner uses two-factor login.
@@ -124,7 +137,7 @@ function navModel() {
       tabs: [...manage, ...content].filter((l) => l.tab),
     };
   }
-  if (isActive()) return { groups: [{ items: volunteerLinks }], tabs: volunteerLinks };
+  if (isActive()) return { groups: [{ items: volunteerLinks }], tabs: volunteerLinks.filter((l) => l.tab) };
   return { groups: [{ items: [{ path: 'status', label: 'My account', icon: 'user' }] }], tabs: [] };
 }
 
@@ -139,30 +152,31 @@ function navGroups(model, current) {
     h('ul', { class: 'nav-list' }, g.items.map((it) => h('li', {}, navLink(it, current, 'nav-link'))))));
 }
 
+// The small white square before the name: your logo (config.js LOGO_URL,
+// a file in the assets folder) or, without one, a heart.
+function brandMark(small = false) {
+  return h('span', { class: `brand-mark${small ? ' small' : ''}${CONFIG.LOGO_URL ? ' has-logo' : ''}`, 'aria-hidden': 'true' },
+    CONFIG.LOGO_URL ? h('img', { src: CONFIG.LOGO_URL, alt: '', class: 'brand-logo' }) : icon('heart', { size: small ? 16 : 20 }));
+}
+
 function renderBrand() {
-  const brand = $('brand');
-  if (CONFIG.LOGO_URL) {
-    mount(brand, h('img', { src: CONFIG.LOGO_URL, alt: CONFIG.ORG_NAME, class: 'logo-img' }));
-  } else {
-    mount(brand,
-      h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, icon('heart', { size: 20 })),
-      h('span', { class: 'brand-text' },
-        h('span', { class: 'brand-name' }, CONFIG.ORG_NAME),
-        h('span', { class: 'brand-sub' }, 'Volunteer Portal')));
-  }
+  mount($('brand'),
+    brandMark(),
+    h('span', { class: 'brand-text' },
+      h('span', { class: 'brand-name' }, CONFIG.ORG_NAME),
+      h('span', { class: 'brand-sub' }, `${W.Person} Portal`)));
 }
 
 function renderFooter() {
   const contact = [];
-  if (CONFIG.CONTACT_WHATSAPP) {
-    const digits = String(CONFIG.CONTACT_WHATSAPP).replace(/\D/g, '');
-    if (digits) contact.push(extLink(`https://wa.me/${digits}`, 'WhatsApp us', { class: 'footer-link' }));
-  }
-  if (CONFIG.CONTACT_EMAIL) contact.push(h('span', { class: 'footer-text' }, icon('mail', { size: 16 }), ' ', CONFIG.CONTACT_EMAIL));
+  const wa = helpWhatsAppUrl();
+  if (wa) contact.push(extLink(wa, 'WhatsApp us', { class: 'footer-link' }));
+  const email = String(state.settings.contact_email || '').trim();
+  if (email) contact.push(h('span', { class: 'footer-text' }, icon('mail', { size: 16 }), ' ', email));
   mount($('footer'),
     h('div', { class: 'footer-inner' },
       h('div', { class: 'footer-brand' },
-        h('span', { class: 'brand-mark small', 'aria-hidden': 'true' }, icon('heart', { size: 16 })),
+        brandMark(true),
         h('span', {}, CONFIG.ORG_NAME)),
       contact.length ? h('div', { class: 'footer-contact' }, contact) : null,
       h('p', { class: 'footer-copy' }, `© ${new Date().getFullYear()} ${CONFIG.ORG_NAME}. All rights reserved.`)));
@@ -175,15 +189,19 @@ function renderChrome(current) {
   document.body.classList.toggle('has-sidebar', Boolean(model.sidebar));
   document.body.classList.toggle('has-tabbar', model.tabs.length > 0);
 
-  // Top bar links (laptop, volunteers only; admins use the side menu).
-  mount($('topnav'), model.sidebar ? null : flat.length > 1 ? flat.map((it) => navLink(it, current, 'topnav-link')) : null);
+  // The logo goes to the right start page (dashboard, Home or status).
+  $('brand').setAttribute('href', `#/${homeFor()}`);
+
+  // Top bar links (laptop; admins use the side menu instead).
+  const top = flat.filter((it) => it.top !== false);
+  mount($('topnav'), model.sidebar ? null : top.length > 1 ? top.map((it) => navLink(it, current, 'topnav-link')) : null);
 
   // Right side of the top bar.
   const end = $('appbar-end');
   if (!loggedIn) {
     mount(end,
       current === 'login' ? null : h('a', { class: 'btn btn-appbar-ghost', href: '#/login' }, 'Log in'),
-      current === 'register' ? null : h('a', { class: 'btn btn-appbar', href: '#/register' }, 'Join us'));
+      current === 'register' || state.settings.signups_open === false ? null : h('a', { class: 'btn btn-appbar', href: '#/register' }, 'Join us'));
   } else {
     const p = state.profile;
     mount(end,
@@ -286,7 +304,7 @@ export async function render() {
   // Logged in, but the profile could not be loaded (e.g. no internet).
   if (isLoggedIn() && !state.profile && state.error) {
     renderChrome('');
-    mount(app, errorState('We can\'t reach the volunteer system',
+    mount(app, errorState('We can\'t reach the server',
       errText(state.error), () => refreshAndRender()));
     return;
   }
@@ -311,7 +329,7 @@ export async function render() {
   if ($('drawer').open) $('drawer').close();
   const current = route.nav || route.path;
   renderChrome(current);
-  document.body.classList.toggle('page-wide', Boolean(route.wide));
+  document.body.classList.toggle('page-wide', Boolean(typeof route.wide === 'function' ? route.wide() : route.wide));
 
   progressStart();
   // Only show grey placeholders if the page takes a moment (avoids flicker).
@@ -359,6 +377,7 @@ async function start() {
   }
   renderBrand();
   renderFooter();
+  onSettingsChange(renderFooter);   // the contact details come from the Settings page
   renderNetwork();
   window.addEventListener('online', () => { renderNetwork(); toast('You are back online.', 'ok'); });
   window.addEventListener('offline', renderNetwork);
@@ -415,9 +434,9 @@ async function start() {
   window.addEventListener('hashchange', render);
 
   // Coming back to the app after a while (e.g. phone unlocked): check
-  // whether the account changed, such as a pending volunteer being approved.
+  // whether the account changed, such as a pending account being approved.
   let hiddenAt = Date.now();
-  const accessKey = () => JSON.stringify([state.session?.user?.id, state.profile?.status, state.profile?.role, state.aal?.currentLevel, state.aal?.nextLevel]);
+  const accessKey = () => JSON.stringify([state.session?.user?.id, state.profile?.status, state.profile?.role, state.aal?.currentLevel, state.aal?.nextLevel, isActive()]);
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (Date.now() - hiddenAt < 5 * 60 * 1000) return;

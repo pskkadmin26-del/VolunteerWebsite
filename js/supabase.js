@@ -36,24 +36,64 @@ export const sb = libraryLoaded && isConfigured
     })
   : null;
 
+/** Used until the settings row has loaded (or when it cannot be loaded). */
+export const DEFAULT_SETTINGS = Object.freeze({
+  contact_whatsapp: '', contact_email: '',
+  allow_on_break: false, allow_inactive: false,
+  signups_open: true, signups_closed_message: '',
+});
+
 /**
  * The current state, refreshed after every login/logout:
  *   session  - Supabase session or null
  *   profile  - the user's own row from public.profiles (or null)
  *   aal      - { currentLevel, nextLevel } for two-factor login
+ *   settings - the website settings (Settings page): contact, switches...
  *   error    - set when the profile could not be loaded (e.g. no internet)
  */
-export const state = { session: null, profile: null, aal: null, error: null };
+export const state = { session: null, profile: null, aal: null, settings: { ...DEFAULT_SETTINGS }, error: null };
+
+const settingsListeners = new Set();
+/** Run fn() whenever the settings change (the footer uses this). */
+export function onSettingsChange(fn) { settingsListeners.add(fn); }
+
+/** Keep the known settings columns from a settings row. */
+export function applySettings(row) {
+  if (!row) return;
+  for (const key of Object.keys(DEFAULT_SETTINGS)) {
+    if (row[key] !== undefined && row[key] !== null) state.settings[key] = row[key];
+  }
+  for (const fn of settingsListeners) {
+    try { fn(); } catch (err) { console.error(err); }
+  }
+}
+
+/** Load the website settings. Anyone may read them; on any error the
+ *  defaults stay (switches off, sign-ups open, no contact shown). */
+async function loadSettings() {
+  try {
+    const { data, error } = await sb.from('settings').select('*').eq('id', 1).maybeSingle();
+    if (!error) applySettings(data);
+  } catch { /* keep the defaults */ }
+}
+
+/** The "Need help?" WhatsApp link from the Settings page, or null. */
+export function helpWhatsAppUrl() {
+  const digits = String(state.settings.contact_whatsapp || '').replace(/\D/g, '');
+  return digits.length >= 9 && digits.length <= 15 ? `https://wa.me/${digits}` : null;
+}
 
 export async function refreshState() {
   if (!sb) return state;
   state.error = null;
+  const settingsLoaded = loadSettings();   // at the same time as the login check
   const { data: { session }, error: sessionError } = await sb.auth.getSession();
   state.session = session;
   state.profile = null;
   state.aal = null;
   if (!session) {
     if (sessionError) state.error = sessionError;
+    await settingsLoaded;
     return state;
   }
 
@@ -66,6 +106,7 @@ export async function refreshState() {
     const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
     state.aal = data || null;
   }
+  await settingsLoaded;
   return state;
 }
 
@@ -95,8 +136,16 @@ export async function fetchAll(table, columns, build = (q) => q, pageSize = 1000
 // Convenience checks. These only decide what to SHOW; the database decides
 // what anyone can actually read or change.
 export const isLoggedIn = () => Boolean(state.session);
-export const isActive = () => state.profile?.status === 'active';
-export const isAdminRole = () => ['admin', 'owner'].includes(state.profile?.role) && isActive();
+/** May use the website: active, or on a break / inactive while the Settings
+ *  page lets them in (the database's is_active() checks the same). */
+export const isActive = () => {
+  const status = state.profile?.status;
+  return status === 'active'
+    || (status === 'on_break' && state.settings.allow_on_break === true)
+    || (status === 'inactive' && state.settings.allow_inactive === true);
+};
+/** Admin powers always need the status "active" itself. */
+export const isAdminRole = () => ['admin', 'owner'].includes(state.profile?.role) && state.profile?.status === 'active';
 const codeEnteredThisLogin = () => state.aal?.currentLevel === 'aal2';
 /** The owner ALWAYS needs two-factor login: true until they have set it up. */
 export const ownerNeeds2faSetup = () =>

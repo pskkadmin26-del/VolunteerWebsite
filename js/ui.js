@@ -264,9 +264,17 @@ export function errText(error) {
   if (/row-level security|permission denied/i.test(msg)) return 'You do not have permission to do that.';
   if (/rate limit|too many requests/i.test(msg)) return 'Too many tries in a short time. Please wait a few minutes and try again.';
   if (Number(error.status) >= 500 || /<html|<!doctype|Service Unavailable|Bad Gateway|Gateway Time/i.test(msg)) {
-    return 'The volunteer system is not answering right now. Please try again in a few minutes.';
+    return 'The server is not answering right now. Please try again in a few minutes.';
   }
   return msg.length > 200 ? 'Something went wrong. Please try again.' : msg;
+}
+
+/** Extra help when the database has not been updated with the latest schema.sql yet. */
+export function schemaHint(error) {
+  const msg = String(error?.message || '');
+  return /schema cache|does not exist|PGRST20\d/i.test(msg) || ['42P01', '42703', '42883', 'PGRST202', 'PGRST205'].includes(error?.code)
+    ? ' The database may need the latest supabase/schema.sql: open the Supabase SQL Editor, paste the whole file and press Run (see SETUP.md).'
+    : '';
 }
 
 /**

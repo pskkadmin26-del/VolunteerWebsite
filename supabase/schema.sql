@@ -18,7 +18,9 @@
 --      admin     = helper admins. Made / removed by the owner on the website.
 --      volunteer = everyone else.
 --    Status is "pending" / "active" / "on_break" / "inactive" ("on_break" =
---    temporarily not active). Only "active" people can use the portal.
+--    temporarily not active). Only "active" people can use the portal,
+--    unless the admin's Settings page also lets people "on a break" or
+--    "inactive" in (they keep their status). "Pending" people never get in.
 --    The browser can never set
 --    role or status at sign-up (a trigger does), nobody may update the
 --    "role" column directly, and only the owner can promote / demote admins
@@ -34,6 +36,18 @@
 -- ---------------------------------------------------------------------
 -- 1. TABLES
 -- ---------------------------------------------------------------------
+
+-- The 13 states and 3 Federal Territories of Malaysia, used to check the
+-- "state" column of profiles and areas. (The website has the same list in
+-- js/areas.js: change both together.)
+create or replace function public.malaysia_states()
+returns text[]
+language sql immutable set search_path = ''
+as $$
+  select array['Johor','Kedah','Kelantan','Melaka','Negeri Sembilan','Pahang','Penang','Perak',
+               'Perlis','Sabah','Sarawak','Selangor','Terengganu',
+               'Kuala Lumpur','Labuan','Putrajaya']::text[];
+$$;
 
 -- One row per person who signed up. Created by the on_auth_user_created
 -- trigger (section 3), never by the browser.
@@ -63,6 +77,12 @@ alter table public.profiles add constraint profiles_status_check
 -- The sign-up form no longer asks which days people are free, so the old
 -- column (and any answers in it) is removed.
 alter table public.profiles drop column if exists available_days;
+-- State (from the list above, or '' when not given). "area" holds the
+-- district or town inside that state.
+alter table public.profiles add column if not exists state text not null default '';
+alter table public.profiles drop constraint if exists profiles_state_check;
+alter table public.profiles add constraint profiles_state_check
+  check (state = '' or state = any (public.malaysia_states()));
 -- There can only ever be ONE owner.
 create unique index if not exists profiles_one_owner on public.profiles ((true)) where role = 'owner';
 
@@ -179,6 +199,60 @@ create table if not exists public.volunteer_badges (
 );
 create index if not exists volunteer_badges_user_idx on public.volunteer_badges (user_id);
 
+-- Website settings (ONE row, id = 1), changed on the admin's Settings page.
+-- Everyone may read them (the footer shows the contact details); only an
+-- admin may change them.
+create table if not exists public.settings (
+  id                      integer primary key default 1 check (id = 1),
+  -- "Need help?" contact. WhatsApp: digits only with the country code.
+  contact_whatsapp        text not null default '' check (contact_whatsapp ~ '^([0-9]{9,15})?$'),
+  contact_email           text not null default '' check (contact_email = '' or (
+                            char_length(contact_email) <= 254 and contact_email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$')),
+  -- Let people "on a break" / "inactive" use the website (they keep their status).
+  allow_on_break          boolean not null default false,
+  allow_inactive          boolean not null default false,
+  -- Sign-ups: when closed, the database refuses new accounts.
+  signups_open            boolean not null default true,
+  signups_closed_message  text not null default '' check (char_length(signups_closed_message) <= 300),
+  areas_seeded            boolean not null default false,   -- the Sabah list was added once
+  updated_at              timestamptz not null default now()
+);
+insert into public.settings (id) values (1) on conflict (id) do nothing;
+
+-- When each setting was last changed on the website, and by whom.
+-- ADMIN ONLY to read; written only by triggers (section 3).
+create table if not exists public.setting_changes (
+  key         text primary key check (key in ('access_on_break','access_inactive','signups','contact','areas')),
+  changed_by  uuid references public.profiles (id) on delete set null,
+  changed_at  timestamptz not null default now()
+);
+
+-- Ready-made lists of areas (districts / towns) per state for the sign-up
+-- form. A state with no list here gets a box to type the town instead.
+create table if not exists public.areas (
+  id          bigint generated always as identity primary key,
+  state       text not null check (state = any (public.malaysia_states())),
+  name        text not null check (char_length(btrim(name)) between 1 and 80 and char_length(name) <= 80),
+  created_at  timestamptz not null default now()
+);
+create unique index if not exists areas_state_name_key on public.areas (state, lower(name));
+
+-- "Files & links": buttons that open a Google Sheet, Excel file, Drive
+-- folder, form... (https:// only). audience 'volunteers' = shown to active
+-- volunteers on their Home page; 'admins' = shown only on the admin dashboard.
+create table if not exists public.links (
+  id          bigint generated always as identity primary key,
+  title       text not null check (char_length(btrim(title)) between 1 and 80 and char_length(title) <= 80),
+  url         text not null check (char_length(url) <= 1000 and url ~ '^https://[^[:space:]]+$'),
+  note        text not null default '' check (char_length(note) <= 200),
+  color       text not null default 'teal' check (color in ('teal','sky','pink','yellow','lime')),
+  audience    text not null default 'volunteers' check (audience in ('volunteers','admins')),
+  published   boolean not null default true,
+  position    integer not null default 0,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
 
 -- ---------------------------------------------------------------------
 -- 2. HELPER FUNCTIONS used inside policies
@@ -188,14 +262,21 @@ create index if not exists volunteer_badges_user_idx on public.volunteer_badges 
 --    written in full (public.profiles, auth.uid(), ...).
 -- ---------------------------------------------------------------------
 
--- True when the logged-in user is an ACTIVE volunteer or admin.
+-- True when the logged-in user may use the website (lessons, quizzes,
+-- announcements, links): their status is "active", or the Settings page
+-- also lets people "on a break" or "inactive" in. "Pending" never passes.
+-- (Admin powers need status "active" itself: see is_admin().)
 create or replace function public.is_active()
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.profiles p
-    where p.id = (select auth.uid()) and p.status = 'active'
+    left join public.settings s on s.id = 1
+    where p.id = (select auth.uid())
+      and (p.status = 'active'
+           or (p.status = 'on_break' and coalesce(s.allow_on_break, false))
+           or (p.status = 'inactive' and coalesce(s.allow_inactive, false)))
   );
 $$;
 
@@ -294,15 +375,24 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  v_state text := btrim(coalesce(meta ->> 'state', ''));
 begin
+  -- The Settings page can close sign-ups: then no new account is made.
+  if not coalesce((select s.signups_open from public.settings s where s.id = 1), true) then
+    raise exception 'Sign-ups are closed right now.' using errcode = '42501';
+  end if;
+  if not (v_state = any (public.malaysia_states())) then
+    v_state := '';   -- not one of the states: leave it empty
+  end if;
   insert into public.profiles
-    (id, email, full_name, phone, area, skills, consent_at, role, status)
+    (id, email, full_name, phone, area, state, skills, consent_at, role, status)
   values (
     new.id,
     coalesce(new.email, ''),
     left(btrim(coalesce(meta ->> 'full_name', '')), 120),
     left(btrim(coalesce(meta ->> 'phone', '')), 30),
     left(btrim(coalesce(meta ->> 'area', '')), 120),
+    v_state,
     left(btrim(coalesce(meta ->> 'skills', '')), 1000),
     case when meta ->> 'consent' = 'true' then now() end,
     'volunteer',   -- always
@@ -380,6 +470,71 @@ drop trigger if exists announcements_touch on public.announcements;
 create trigger announcements_touch before update on public.announcements
   for each row execute function public.touch_updated_at();
 
+drop trigger if exists links_touch on public.links;
+create trigger links_touch before update on public.links
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists settings_touch on public.settings;
+create trigger settings_touch before update on public.settings
+  for each row execute function public.touch_updated_at();
+
+-- 3e. "Last changed by ... on ..." for the Settings page. Recorded here on
+--     the server, so it cannot be faked. Changes made in the SQL Editor
+--     (no logged-in user) are not recorded.
+create or replace function public.note_setting_change(p_key text)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  -- Only an admin's change is logged. (The areas trigger runs once per
+  -- statement, even when the rules let a volunteer's statement change no
+  -- rows at all; without this check that would log the volunteer's name.)
+  if (select auth.uid()) is null or not public.is_admin() then return; end if;
+  insert into public.setting_changes (key, changed_by, changed_at)
+  values (p_key, (select auth.uid()), now())
+  on conflict (key) do update set changed_by = excluded.changed_by, changed_at = excluded.changed_at;
+end;
+$$;
+
+create or replace function public.settings_after_update()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.allow_on_break is distinct from old.allow_on_break then
+    perform public.note_setting_change('access_on_break');
+  end if;
+  if new.allow_inactive is distinct from old.allow_inactive then
+    perform public.note_setting_change('access_inactive');
+  end if;
+  if (new.signups_open, new.signups_closed_message) is distinct from (old.signups_open, old.signups_closed_message) then
+    perform public.note_setting_change('signups');
+  end if;
+  if (new.contact_whatsapp, new.contact_email) is distinct from (old.contact_whatsapp, old.contact_email) then
+    perform public.note_setting_change('contact');
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists settings_after_update on public.settings;
+create trigger settings_after_update after update on public.settings
+  for each row execute function public.settings_after_update();
+
+create or replace function public.areas_after_change()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  perform public.note_setting_change('areas');
+  return null;
+end;
+$$;
+
+drop trigger if exists areas_after_change on public.areas;
+create trigger areas_after_change after insert or update or delete on public.areas
+  for each statement execute function public.areas_after_change();
+
 
 -- ---------------------------------------------------------------------
 -- 4. ROW LEVEL SECURITY: on for every table, then one policy per door
@@ -395,6 +550,10 @@ alter table public.quiz_answer_keys  enable row level security;
 alter table public.quiz_attempts     enable row level security;
 alter table public.quiz_badge_levels enable row level security;
 alter table public.volunteer_badges  enable row level security;
+alter table public.settings          enable row level security;
+alter table public.setting_changes   enable row level security;
+alter table public.areas             enable row level security;
+alter table public.links             enable row level security;
 
 -- Remove any old policies so re-running gives exactly this set.
 do $$
@@ -404,7 +563,8 @@ begin
            where schemaname = 'public'
              and tablename in ('profiles','lessons','lesson_progress','announcements','badges',
                                'quizzes','quiz_questions','quiz_answer_keys','quiz_attempts',
-                               'quiz_badge_levels','volunteer_badges')
+                               'quiz_badge_levels','volunteer_badges',
+                               'settings','setting_changes','areas','links')
   loop
     execute format('drop policy %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -491,6 +651,29 @@ create policy "admin: give badge" on public.volunteer_badges
   for insert to authenticated with check ((select public.is_admin()));
 create policy "admin: remove badge" on public.volunteer_badges
   for delete to authenticated using ((select public.is_admin()));
+
+-- settings: everyone reads the one row (footer contact, sign-ups open?);
+-- only an admin changes it (and only some columns: section 6).
+create policy "everyone: read settings" on public.settings
+  for select to anon, authenticated using (true);
+create policy "admin: change settings" on public.settings
+  for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy "admin: read setting changes" on public.setting_changes
+  for select to authenticated using ((select public.is_admin()));
+
+-- areas: everyone reads the lists (the sign-up form needs them); the admin
+-- adds and removes (renames go through admin_rename_area()).
+create policy "everyone: read areas" on public.areas
+  for select to anon, authenticated using (true);
+create policy "admin: all areas" on public.areas
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+
+-- links: active volunteers see the shown links meant for them; the admin
+-- sees and edits all (including the admin-only ones).
+create policy "active: read volunteer links" on public.links
+  for select to authenticated using (published and audience = 'volunteers' and (select public.is_active()));
+create policy "admin: all links" on public.links
+  for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
 
 
 -- ---------------------------------------------------------------------
@@ -775,6 +958,38 @@ begin
 end;
 $$;
 
+-- 5g. ADMIN: rename an area in a ready-made list, and change it for the
+--     people who already chose it (same state) in the same go.
+--     Returns how many people's area was changed.
+create or replace function public.admin_rename_area(p_area_id bigint, p_new_name text)
+returns integer
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  a      public.areas;
+  v_name text := btrim(coalesce(p_new_name, ''));
+  n      integer := 0;
+begin
+  if not public.is_admin() then
+    raise exception 'Admins only.' using errcode = '42501';
+  end if;
+  if char_length(v_name) not between 1 and 80 then
+    raise exception 'The name must be 1 to 80 characters long.';
+  end if;
+  select * into a from public.areas where id = p_area_id for update;
+  if not found then raise exception 'That area is not in the list any more.'; end if;
+  if v_name = a.name then return 0; end if;
+  if exists (select 1 from public.areas
+             where state = a.state and lower(name) = lower(v_name) and id <> a.id) then
+    raise exception '"%" is already in the list.', v_name;
+  end if;
+  update public.areas set name = v_name where id = a.id;
+  update public.profiles set area = v_name where state = a.state and area = a.name;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
 
 -- ---------------------------------------------------------------------
 -- 6. PRIVILEGES. Start from nothing, then grant only what is needed.
@@ -790,7 +1005,7 @@ grant usage on schema public to anon, authenticated;
 -- "role", "title", "email", "id", "active_since" and "created_at" can never
 -- be changed directly from the website (role/title only via owner_set_admin).
 grant select on public.profiles to authenticated;
-grant update (full_name, phone, area, skills, status) on public.profiles to authenticated;
+grant update (full_name, phone, area, state, skills, status) on public.profiles to authenticated;
 grant delete on public.profiles to authenticated;
 
 grant select, insert, update, delete on public.lessons       to authenticated;
@@ -805,6 +1020,16 @@ grant select, delete                 on public.lesson_progress   to authenticate
 grant insert (user_id, lesson_id)    on public.lesson_progress   to authenticated;  -- done_at is set by the server
 grant select, delete                 on public.volunteer_badges  to authenticated;
 grant insert (user_id, badge_id)     on public.volunteer_badges  to authenticated;  -- admin hand-gives only (RLS)
+-- settings: everyone reads; admin (RLS) may change only these columns.
+grant select on public.settings to anon, authenticated;
+grant update (contact_whatsapp, contact_email, allow_on_break, allow_inactive,
+              signups_open, signups_closed_message) on public.settings to authenticated;
+grant select on public.setting_changes to authenticated;                            -- RLS: admin only
+grant select on public.areas to anon, authenticated;
+grant insert (state, name), delete on public.areas to authenticated;                -- RLS: admin only
+grant select, delete on public.links to authenticated;
+grant insert (title, url, note, color, audience, published, position),
+      update (title, url, note, color, audience, published, position) on public.links to authenticated;
 grant usage on all sequences in schema public to authenticated;
 
 -- functions
@@ -821,6 +1046,8 @@ grant execute on function public.admin_save_quiz_questions(bigint, jsonb) to aut
 grant execute on function public.mfa_ok()                            to authenticated;
 grant execute on function public.is_owner()                          to authenticated;
 grant execute on function public.owner_set_admin(uuid, boolean, text) to authenticated;
+grant execute on function public.admin_rename_area(bigint, text)     to authenticated;
+grant execute on function public.malaysia_states()                   to anon, authenticated;  -- used by checks
 -- trigger functions are never called directly, so they get no grants.
 
 -- Stop Supabase's default privileges from silently granting access to
@@ -838,5 +1065,25 @@ insert into public.badges (name, description, design, builtin_key) values
   ('Nice Work', 'You scored 80% or more.',   'star',      'nice_work'),
   ('Wonderful', 'You scored full marks!',    'trophy',    'wonderful')
 on conflict (builtin_key) do nothing;
+
+
+-- ---------------------------------------------------------------------
+-- 8. READY-MADE LIST OF AREAS: the districts of Sabah. Added ONCE (so a
+--    district the admin removes later does not come back when this file
+--    is run again). Change the list on the website: Settings > Areas.
+-- ---------------------------------------------------------------------
+do $$
+begin
+  if not coalesce((select areas_seeded from public.settings where id = 1), false) then
+    insert into public.areas (state, name)
+    select 'Sabah', d from unnest(array[
+      'Beaufort','Beluran','Kalabakan','Keningau','Kinabatangan','Kota Belud','Kota Kinabalu',
+      'Kota Marudu','Kuala Penyu','Kudat','Kunak','Lahad Datu','Membakut','Nabawan','Paitan',
+      'Papar','Penampang','Pitas','Putatan','Ranau','Sandakan','Semporna','Sipitang','Sook',
+      'Tambunan','Tawau','Telupid','Tenom','Tongod','Tuaran']) as t(d)
+    on conflict do nothing;
+    update public.settings set areas_seeded = true where id = 1;
+  end if;
+end $$;
 
 -- Done. Next: make your own account the OWNER (see SETUP.md, step 6).

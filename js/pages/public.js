@@ -2,11 +2,26 @@
 //  Public pages: Home, Register, Login, Forgot password, New password.
 // =====================================================================
 import { CONFIG } from '../../config.js';
-import { sb, state, refreshState } from '../supabase.js';
+import { sb, state, refreshState, isActive, adminNeeds2fa } from '../supabase.js';
 import { h, field, notice, errText, busy, fmtNumber, authPage } from '../ui.js';
 import { icon } from '../icons.js';
 import { captchaBox } from '../captcha.js';
 import { badgeSvg } from '../badges.js';
+import { W } from '../words.js';
+import { placePicker, loadAreaLists } from '../areas.js';
+
+const signupsOpen = () => state.settings.signups_open !== false;
+const CLOSED_TEXT = 'Sign-ups are closed right now. Please check again later.';
+
+/** Shown instead of the sign-up form while the Settings page has sign-ups closed. */
+function signupsClosed() {
+  const message = String(state.settings.signups_closed_message || '').trim() || CLOSED_TEXT;
+  return h('div', { class: 'card auth-card state-page' },
+    h('div', { class: 'state-icon is-pending' }, icon('lock', { size: 30 })),
+    h('h2', {}, 'Sign-ups are closed'),
+    h('p', { class: 'pre muted' }, message),
+    h('a', { class: 'btn btn-outline', href: '#/login' }, 'I already have an account: log in'));
+}
 
 
 /** The address Supabase email links should come back to (this page, no hash). */
@@ -21,6 +36,8 @@ export async function home() {
     count.textContent = error ? '–' : fmtNumber(data ?? 0);
   });
   const loggedIn = Boolean(state.session);
+  const open = signupsOpen();
+  const myPage = adminNeeds2fa() ? '#/mfa' : isActive() ? '#/home' : '#/status';
 
   const step = (n, title, text) => h('div', { class: 'card step' },
     h('span', { class: 'step-num', 'aria-hidden': 'true' }, String(n)), h('h3', {}, title), h('p', {}, text));
@@ -31,15 +48,15 @@ export async function home() {
     h('section', { class: 'hero' },
       h('div', { class: 'hero-inner' },
         h('div', { class: 'hero-copy' },
-          h('p', { class: 'hero-eyebrow' }, icon('heart', { size: 16 }), 'Volunteer programme'),
+          h('p', { class: 'hero-eyebrow' }, icon('heart', { size: 16 }), `${W.Person} programme`),
           h('h1', {}, 'Make a real difference with ', h('span', { class: 'hero-highlight' }, CONFIG.ORG_NAME)),
           h('p', { class: 'hero-lead' }, 'Give a few hours when you can, learn new skills on your phone, and earn badges along the way.'),
           h('div', { class: 'hero-actions' },
             loggedIn
-              ? h('a', { class: 'btn btn-light btn-lg', href: '#/profile' }, 'Go to my account', icon('arrowRight', { size: 20 }))
-              : h('a', { class: 'btn btn-light btn-lg', href: '#/register' }, 'Join as a volunteer', icon('arrowRight', { size: 20 })),
-            loggedIn ? null : h('a', { class: 'btn btn-ghost-light btn-lg', href: '#/login' }, 'Log in')),
-          h('p', { class: 'hero-proof' }, h('span', { class: 'pulse-dot', 'aria-hidden': 'true' }), count, h('span', {}, ' active volunteers and counting'))),
+              ? h('a', { class: 'btn btn-light btn-lg', href: myPage }, 'Go to my account', icon('arrowRight', { size: 20 }))
+              : open ? h('a', { class: 'btn btn-light btn-lg', href: '#/register' }, 'Join the team', icon('arrowRight', { size: 20 })) : null,
+            loggedIn ? null : h('a', { class: `btn btn-lg ${open ? 'btn-ghost-light' : 'btn-light'}`, href: '#/login' }, 'Log in')),
+          h('p', { class: 'hero-proof' }, h('span', { class: 'pulse-dot', 'aria-hidden': 'true' }), count, h('span', {}, ` active ${W.people} and counting`))),
         heroArt())),
 
     h('section', { class: 'section' },
@@ -49,20 +66,20 @@ export async function home() {
         h('p', {}, 'No experience needed. We will guide you all the way.')),
       h('div', { class: 'steps-grid' },
         step(1, 'Register', 'Tell us your name, phone number and area. It takes about two minutes.'),
-        step(2, 'Get approved', 'Our admin checks every new volunteer, so the team stays safe and trusted.'),
+        step(2, 'Get approved', 'Our admin checks everyone who signs up, so the team stays safe and trusted.'),
         step(3, 'Learn and earn badges', 'Short lessons and quizzes on your phone. Earn a badge for every quiz you finish.'))),
 
     h('section', { class: 'section' },
       h('div', { class: 'section-head' },
-        h('p', { class: 'eyebrow' }, 'Why volunteer with us'),
+        h('p', { class: 'eyebrow' }, 'Why join us'),
         h('h2', {}, 'Made for busy people'),
-        h('p', {}, 'Our volunteers are part-timers who help out when they can.')),
+        h('p', {}, `Our ${W.people} help out when they can, around work, study and family.`)),
       h('div', { class: 'feature-grid' },
         feature('clock', 'sky', 'Flexible time', 'No fixed schedule. Help out whenever it suits you.'),
         feature('book', 'lime', 'Learn on your phone', 'Short lessons and videos you can finish on the bus or at home.'),
         feature('award', 'yellow', 'Get recognised', 'Collect badges and see how long you have been part of the team.'))),
 
-    loggedIn
+    loggedIn || !open
       ? h('div', { class: 'home-spacer' })
       : h('section', { class: 'cta-band' },
         h('h2', {}, 'Ready to make a difference?'),
@@ -87,12 +104,14 @@ function heroArt() {
 
 // ---------------------------------------------------------------------
 export async function register() {
+  const title = { iconName: 'userPlus', title: 'Join us', text: 'Fill in this form to sign up. Fields marked * are required.', wide: true };
+  if (!signupsOpen()) return authPage({ ...title, text: '' }, signupsClosed());
   const name = field('Full name', { name: 'full_name', required: true, maxlength: 120, autocomplete: 'name' });
   const email = field('Email', { type: 'email', required: true, autocomplete: 'email', maxlength: 200, inputmode: 'email' });
   const password = field('Password', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' },
     'At least 8 characters.');
   const phone = field('Phone', { type: 'tel', required: true, maxlength: 30, autocomplete: 'tel', placeholder: '012-345 6789' });
-  const area = field('Area', { required: true, maxlength: 120, placeholder: 'e.g. Petaling Jaya' });
+  const place = placePicker({ lists: await loadAreaLists(), required: true });
   const skills = field('Skills (optional)', { tag: 'textarea', rows: 3, maxlength: 1000 }, 'Anything you are good at: cooking, driving, teaching, IT…');
 
   const consent = h('input', { type: 'checkbox', id: 'consent', required: true });
@@ -109,7 +128,8 @@ export async function register() {
 
   const form = h('form', { class: 'card auth-card form', novalidate: true },
     section('user', 'About you', name.wrap, email.wrap, password.wrap),
-    section('phone', 'How we can reach you', h('div', { class: 'grid-2' }, phone.wrap, area.wrap)),
+    section('phone', 'How we can reach you', phone.wrap),
+    section('mapPin', 'Where you are', place.el),
     section('sparkles', 'How you can help', skills.wrap),
     h('div', { class: 'form-section' }, consentBox, captcha.el, msg, button,
       h('p', { class: 'form-foot' }, 'Already registered? ', h('a', { href: '#/login' }, 'Log in'))));
@@ -121,6 +141,7 @@ export async function register() {
       form.reportValidity();
       return;
     }
+    const where = place.value();
     await busy(button, async () => {
       try {
         const { data, error } = await sb.auth.signUp({
@@ -135,7 +156,8 @@ export async function register() {
             data: {
               full_name: name.input.value.trim(),
               phone: phone.input.value.trim(),
-              area: area.input.value.trim(),
+              state: where.state,
+              area: where.area,
               skills: skills.input.value.trim(),
               consent: consent.checked,
             },
@@ -154,12 +176,20 @@ export async function register() {
         if (!mustConfirm) await refreshState();
       } catch (err) {
         captcha.reset();
+        // The database refuses new accounts while sign-ups are closed
+        // (Supabase reports this as "Database error saving new user").
+        if (/Database error saving new user/i.test(String(err?.message))) {
+          await refreshState().catch(() => {});
+          if (!signupsOpen()) { form.replaceWith(signupsClosed()); return; }
+          msg.replaceChildren(notice('error', 'We could not create your account. Please check your details and try again.'));
+          return;
+        }
         msg.replaceChildren(notice('error', errText(err)));
       }
     });
   });
 
-  return authPage({ iconName: 'userPlus', title: 'Join as a volunteer', text: 'Fill in this form to register. Fields marked * are required.', wide: true }, form);
+  return authPage(title, form);
 }
 
 // ---------------------------------------------------------------------
@@ -173,8 +203,8 @@ export async function login(_params, { refresh }) {
     email.wrap, password.wrap,
     h('p', { class: 'forgot-row' }, h('a', { href: '#/forgot' }, 'Forgot your password?')),
     captcha.el, msg, button,
-    h('div', { class: 'divider' }, 'New here?'),
-    h('a', { class: 'btn btn-outline btn-block', href: '#/register' }, 'Join as a volunteer'));
+    signupsOpen() ? h('div', { class: 'divider' }, 'New here?') : null,
+    signupsOpen() ? h('a', { class: 'btn btn-outline btn-block', href: '#/register' }, 'Join us') : null);
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -199,7 +229,7 @@ export async function login(_params, { refresh }) {
     });
   });
 
-  return authPage({ iconName: 'login', title: 'Welcome back', text: 'Log in to your volunteer account.' }, form);
+  return authPage({ iconName: 'login', title: 'Welcome back', text: 'Log in to your account.' }, form);
 }
 
 // ---------------------------------------------------------------------

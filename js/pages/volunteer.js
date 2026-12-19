@@ -1,15 +1,18 @@
 // =====================================================================
-//  Volunteer pages (active accounts): My profile, Learn, Quizzes, Take a
-//  quiz, Announcements. Plus the status page for pending, on-break and
-//  inactive accounts.
+//  Pages for people who may use the website: Home, My profile, Learn,
+//  Quizzes, Take a quiz, Announcements. Plus the status page for pending,
+//  on-break and inactive accounts.
 // =====================================================================
-import { sb, state } from '../supabase.js';
+import { sb, state, isActive, helpWhatsAppUrl } from '../supabase.js';
 import {
   h, mount, notice, errText, busy, fmtDate, fmtDateTime, daysSince, statusPill, pill, extLink, toast,
   openDialog, confirmBox, pageHead, emptyState, avatar, statTile,
 } from '../ui.js';
 import { icon } from '../icons.js';
 import { badgeSvg } from '../badges.js';
+import { W } from '../words.js';
+import { placeText } from '../areas.js';
+import { linkButton } from '../links.js';
 
 // ---------------------------------------------------------------------
 //  Pending, on-break and inactive accounts see only this.
@@ -20,7 +23,7 @@ export async function statusPage() {
     return h('div', { class: 'state-page' },
       h('div', { class: 'state-icon is-error' }, icon('alert', { size: 30 })),
       h('h1', {}, 'My account'),
-      notice('warn', 'We could not find your volunteer details. Please contact the admin.'));
+      notice('warn', 'We could not find your account details. Please contact the admin.'));
   }
   const first = (p.full_name || '').split(' ')[0];
   if (p.status === 'pending') {
@@ -39,6 +42,15 @@ export async function statusPage() {
           h('li', {}, h('span', { class: 'dot' }, '3'),
             h('div', {}, h('strong', {}, 'You start learning'), h('span', { class: 'small muted' }, 'Lessons, quizzes, news and badges.'))))));
   }
+  // On a break or inactive, but the Settings page lets them use the website.
+  if (p.status !== 'pending' && p.status !== 'active' && isActive()) {
+    return h('div', { class: 'state-page' },
+      h('div', { class: `state-icon ${p.status === 'on_break' ? 'is-break' : 'is-off'}` }, icon(p.status === 'on_break' ? 'pause' : 'userX', { size: 30 })),
+      statusPill(p.status),
+      h('h1', {}, p.status === 'on_break' ? 'You\'re on a break' : 'Your account is not active'),
+      h('p', { class: 'muted' }, 'You can still use the website: lessons, quizzes, announcements and your badges are all there.'),
+      h('a', { class: 'btn btn-lg', href: '#/home' }, 'Go to my Home page', icon('arrowRight', { size: 20 })));
+  }
   if (p.status === 'on_break') {
     return h('div', { class: 'state-page' },
       h('div', { class: 'state-icon is-break' }, icon('pause', { size: 30 })),
@@ -54,14 +66,328 @@ export async function statusPage() {
       h('div', { class: 'state-icon is-off' }, icon('userX', { size: 30 })),
       statusPill('inactive'),
       h('h1', {}, 'Your account is not active right now'),
-      h('p', { class: 'muted' }, 'If you would like to volunteer again, please contact the admin.'));
+      h('p', { class: 'muted' }, 'If you would like to join in again, please contact the admin.'));
   }
   return h('div', { class: 'state-page' },
     h('div', { class: 'state-icon' }, icon('checkCircle', { size: 30 })),
     statusPill('active'),
     h('h1', {}, 'You are approved!'),
     h('p', { class: 'muted' }, 'Welcome to the team.'),
-    h('a', { class: 'btn btn-lg', href: '#/profile' }, 'Go to my profile', icon('arrowRight', { size: 20 })));
+    h('a', { class: 'btn btn-lg', href: '#/home' }, 'Go to my Home page', icon('arrowRight', { size: 20 })));
+}
+
+// ---------------------------------------------------------------------
+//  Home: the start page for everyone who may use the website. It brings
+//  together news, files & links, progress, lessons, quizzes and badges.
+// ---------------------------------------------------------------------
+const NEW_DAYS = 7;          // announcements this new get a "New" tag
+const SOON_DAYS = 3;         // quizzes closing this soon get "Closing soon"
+const LINKS_SHOWN = 5;       // more links sit behind "Show all"
+const SLIDE_MS = 4500;       // the lessons row moves on every 4.5 seconds
+const isNew = (value) => daysSince(value) <= NEW_DAYS;
+const RAIL_TONES = ['sky', 'lime', 'yellow', 'pink'];
+
+/** "Good morning" before 12 pm, "Good afternoon" until 7 pm, then "Good evening" (Malaysia time). */
+function greeting() {
+  const hour = new Date(Date.now() + 8 * 3600e3).getUTCHours();
+  return hour < 12 ? 'Good morning' : hour < 19 ? 'Good afternoon' : 'Good evening';
+}
+
+/** A ring that fills up to show a share (the number beside it says it in words too). */
+export function progressRing(done, total, { size = 'md', className = '' } = {}) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const R = 52, SW = 12, C = 2 * Math.PI * R;
+  const share = total > 0 ? Math.max(0, Math.min(1, done / total)) : 0;
+  const make = (tag, attrs) => {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+    return el;
+  };
+  const svg = make('svg', { viewBox: '0 0 120 120', class: 'ring-svg', 'aria-hidden': 'true', focusable: 'false' });
+  svg.append(make('circle', { cx: 60, cy: 60, r: R, class: 'ring-track' }));
+  if (share > 0) {
+    // Round line ends add half the line width at each end, so the arc is
+    // drawn that much shorter: what you see matches the number exactly.
+    svg.append(make('circle', {
+      cx: 60, cy: 60, r: R, class: 'ring-fill',
+      'stroke-dasharray': `${Math.max(0, C * share - SW).toFixed(2)} ${C.toFixed(2)}`,
+      'stroke-dashoffset': String(-SW / 2), transform: 'rotate(-90 60 60)',
+    }));
+  }
+  return h('span', { class: `ring ring-${size} ${className}`.trim(), 'aria-hidden': 'true' }, svg,
+    h('span', { class: 'ring-num' }, h('span', {}, String(Math.round(share * 100)), h('small', {}, '%'))));
+}
+
+function secHead(iconName, tone, title, id, link = null) {
+  return h('div', { class: 'dash-head' },
+    h('h2', { id }, h('span', { class: `sec-icon ${tone}`, 'aria-hidden': 'true' }, icon(iconName, { size: 18 })), title),
+    link);
+}
+const seeAll = (href, text = 'See all', label = null) =>
+  h('a', { class: 'see', href, 'aria-label': label }, text, icon('chevronRight', { size: 16 }));
+const loadError = (error) => notice('error', errText(error));
+
+/** The sliding row of lesson cards. Moves on by itself, stops for good once touched. */
+function lessonRail(lessons, done) {
+  const nextId = lessons.find((l) => !done.has(l.id))?.id;
+  const cards = lessons.map((l, i) => {
+    const isDone = done.has(l.id);
+    const isNext = l.id === nextId;
+    const video = Boolean(youTubeId(l.video_url || ''));
+    const href = `#/learn?open=${l.id}`;
+    return h('li', { class: `rail-card${isNext ? ' is-next' : ''}${isDone ? ' is-done' : ''}` },
+      h('div', { class: `rail-top ${RAIL_TONES[i % RAIL_TONES.length]}` },
+        h('span', { class: 'rail-num' }, `Lesson ${i + 1}`),
+        h('span', { class: 'rail-icon', 'aria-hidden': 'true' }, icon(isDone ? 'check' : video ? 'play' : 'book', { size: 22 }))),
+      h('div', { class: 'rail-body' },
+        h('a', { class: 'rail-title', href }, l.title),
+        h('span', { class: 'rail-meta' }, icon(video ? 'play' : 'book', { size: 15 }), video ? 'Video' : 'Reading'),
+        h('div', { class: 'rail-foot' },
+          isDone ? pill('pill pill-lime', '✅', 'Done') : isNext ? pill('pill pill-sky', '▶️', 'Up next') : pill('pill pill-soft', '📘', 'Not started'),
+          isNext ? h('a', { class: 'btn btn-small', href, 'aria-label': `Continue: ${l.title}` }, 'Continue', icon('arrowRight', { size: 16 })) : null)));
+  });
+  const rail = h('ul', { class: 'rail', 'aria-label': 'Your lessons' }, cards);
+  const many = cards.length > 10;
+  const dots = many ? null : h('div', { class: 'dots', 'aria-hidden': 'true' }, cards.map(() => h('span')));
+  const counter = many ? h('p', { class: 'rail-count', 'aria-hidden': 'true' }) : null;
+  const prev = h('button', { class: 'icon-btn rail-btn', type: 'button', 'aria-label': 'Previous lessons' }, icon('chevronLeft', { size: 20 }));
+  const next = h('button', { class: 'icon-btn rail-btn', type: 'button', 'aria-label': 'Next lessons' }, icon('chevronRight', { size: 20 }));
+
+  const step = () => (cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : rail.clientWidth);
+  const index = () => Math.max(0, Math.min(cards.length - 1, Math.round(rail.scrollLeft / Math.max(1, step()))));
+  const atEnd = () => rail.scrollLeft >= rail.scrollWidth - rail.clientWidth - 4;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const goTo = (i, smooth = true) => {
+    const target = Math.max(0, Math.min(cards.length - 1, i));
+    rail.scrollTo({ left: cards[target].offsetLeft - cards[0].offsetLeft, behavior: smooth && !reduceMotion ? 'smooth' : 'auto' });
+  };
+  const paint = () => {
+    const at = index();
+    if (dots) [...dots.children].forEach((d, i) => d.classList.toggle('on', i === at));
+    if (counter) counter.textContent = `${at + 1} / ${cards.length}`;
+    prev.disabled = rail.scrollLeft <= 4;
+    next.disabled = atEnd();
+  };
+  rail.addEventListener('scroll', () => requestAnimationFrame(paint), { passive: true });
+
+  // Moving by itself: never with "reduce motion", paused while the mouse is
+  // over it or the page is hidden, and stopped for good once someone
+  // touches, scrolls, clicks or uses the keyboard on it.
+  let timer = null, stopped = reduceMotion, hovered = false, shown = false;
+  const stop = () => { stopped = true; clearInterval(timer); };
+  for (const ev of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'focusin']) rail.addEventListener(ev, stop, { passive: true });
+  rail.addEventListener('mouseenter', () => { hovered = true; });
+  rail.addEventListener('mouseleave', () => { hovered = false; });
+  prev.addEventListener('click', () => { stop(); goTo(index() - 1); });
+  next.addEventListener('click', () => { stop(); goTo(atEnd() ? cards.length - 1 : index() + 1); });
+
+  // Once on screen: start at "Up next", then move on every few seconds.
+  requestAnimationFrame(() => {
+    const start = Math.max(0, lessons.findIndex((l) => l.id === nextId));
+    goTo(start, false);
+    paint();
+    if (stopped || cards.length < 2) return;
+    timer = setInterval(() => {
+      if (!rail.isConnected) { if (shown) clearInterval(timer); return; }   // the user left the page
+      shown = true;
+      if (stopped || hovered || document.hidden || rail.scrollWidth <= rail.clientWidth + 4) return;
+      goTo(atEnd() ? 0 : index() + 1);
+    }, SLIDE_MS);
+  });
+
+  return {
+    rail, dots, counter, buttons: h('div', { class: 'rail-btns' }, prev, next),
+    at: index,
+    restore: (i) => requestAnimationFrame(() => { goTo(i, false); paint(); }),
+  };
+}
+
+function quizRow(q) {
+  const closes = new Date(q.closes_at).getTime();
+  const opens = new Date(q.opens_at).getTime();
+  const now = Date.now();
+  const takeable = q.state !== 'submitted' && q.is_open;
+  let line, tag = null, cls = '';
+  if (q.state === 'submitted') {
+    if (q.marks_visible) {
+      cls = ' is-marks';
+      line = h('span', { class: 'quiz-row-sub' }, 'Your marks are out: ', h('strong', {}, `${q.score} / ${q.max_score}`));
+    } else {
+      line = h('span', { class: 'quiz-row-sub' }, 'Submitted. Your marks will show here once they are released.');
+    }
+  } else if (now < opens) {
+    line = h('span', { class: 'quiz-row-sub' }, icon('calendar', { size: 15 }), h('span', {}, 'Opens ', h('span', { class: 'nowrap' }, fmtDateTime(q.opens_at))));
+  } else if (q.is_open) {
+    line = h('span', { class: 'quiz-row-sub' }, icon('calendar', { size: 15 }), h('span', {}, 'Closes ', h('span', { class: 'nowrap' }, fmtDateTime(q.closes_at))));
+    if (q.state === 'started') tag = pill('pill pill-sky', 'ℹ️', 'In progress');
+    if (closes - now <= SOON_DAYS * 86400e3) tag = pill('pill pill-yellow', '⏳', 'Closing soon');
+  } else {
+    line = h('span', { class: 'quiz-row-sub' }, 'Closed');
+  }
+  return h('li', { class: `quiz-row${cls}` },
+    h('div', { class: 'quiz-row-text' }, h('span', { class: 'quiz-row-title' }, q.title), line, tag ? h('span', {}, tag) : null),
+    takeable ? h('a', { class: 'btn btn-small', href: `#/quiz/${q.quiz_id}`, 'aria-label': `${q.state === 'started' ? 'Continue' : 'Start'}: ${q.title}` },
+      q.state === 'started' ? 'Continue' : 'Start') : null);
+}
+
+/** Which quizzes to show first: open ones (closing soonest), then coming soon, then results. */
+function pickQuizzes(list) {
+  const now = Date.now();
+  const rank = (q) => (q.state !== 'submitted' && q.is_open ? 0 : q.state !== 'submitted' && now < new Date(q.opens_at).getTime() ? 1
+    : q.state === 'submitted' && q.marks_visible ? 2 : q.state === 'submitted' ? 3 : 4);
+  return list.filter((q) => rank(q) < 4)
+    .sort((a, b) => rank(a) - rank(b) || (rank(a) <= 1 ? new Date(a.closes_at) - new Date(b.closes_at)
+      : new Date(b.submitted_at || 0) - new Date(a.submitted_at || 0)))
+    .slice(0, 3);
+}
+
+export async function home() {
+  const p = state.profile;
+  const [annRes, linkRes, lessonRes, progressRes, quizRes, badgeRes] = await Promise.all([
+    sb.from('announcements').select('id, title, body, created_at').eq('published', true)
+      .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(2),
+    sb.from('links').select('id, title, url, note, color').eq('audience', 'volunteers').eq('published', true).order('position').order('id'),
+    sb.from('lessons').select('id, title, video_url').eq('published', true).order('position').order('id'),
+    sb.from('lesson_progress').select('lesson_id').eq('user_id', p.id),
+    sb.rpc('get_my_quizzes'),
+    sb.from('volunteer_badges').select('id, awarded_at, quiz_id, badges(name, design), quizzes(title)', { count: 'exact' })
+      .eq('user_id', p.id).order('awarded_at', { ascending: false }).order('id', { ascending: false }).limit(3),
+  ]);
+
+  // Hello
+  const first = String(p.full_name || '').trim().split(/\s+/)[0];
+  const since = p.active_since || p.created_at;
+  const hello = h('div', { class: 'dash-hello' },
+    h('h1', {}, first ? `${greeting()}, ${first} 👋` : `${greeting()} 👋`),
+    h('p', {}, p.status === 'on_break' ? 'You’re on a break, but you can still use the website.'
+      : p.status === 'inactive' ? 'Your account is not active, but you can still use the website.'
+        : 'Here’s what’s new for you today.'),
+    h('div', { class: 'dash-hello-row' }, statusPill(p.status),
+      since ? h('span', { class: 'small muted' }, `${W.Person} since ${fmtDate(since)}`) : null));
+
+  // Announcements
+  const announcementsSec = h('section', { class: 'card dash-sec', 'aria-labelledby': 'home-ann' },
+    secHead('bell', 'sky', 'Announcements', 'home-ann', seeAll('#/announcements', 'See all', 'See all announcements')),
+    annRes.error ? loadError(annRes.error)
+      : annRes.data.length === 0 ? h('p', { class: 'muted dash-empty' }, 'No announcements yet. News from the team will show here.')
+        : h('ul', { class: 'ann-list' }, annRes.data.map((a) => {
+          const fresh = isNew(a.created_at);
+          return h('li', { class: `ann${fresh ? ' is-new' : ''}` },
+            h('div', { class: 'ann-top' },
+              h('span', { class: 'ann-title' }, a.title),
+              fresh ? pill('pill pill-yellow', '✨', 'New') : null),
+            a.body ? h('p', { class: 'ann-body' }, a.body) : null,
+            h('span', { class: 'ann-date' }, fmtDate(a.created_at)));
+        })));
+
+  // Files & links
+  let linksSec = null;
+  const links = linkRes.error ? [] : linkRes.data.map((l) => ({ l, btn: linkButton(l) })).filter((x) => x.btn);
+  if (linkRes.error) {
+    linksSec = h('section', { class: 'card dash-sec', 'aria-labelledby': 'home-links' },
+      secHead('folder', 'teal', 'Files & links', 'home-links'), loadError(linkRes.error));
+  } else if (links.length) {
+    const list = h('ul', { class: 'link-list' }, links.map(({ btn }, i) => h('li', { hidden: i >= LINKS_SHOWN }, btn)));
+    let more = null;
+    if (links.length > LINKS_SHOWN) {
+      more = h('button', { class: 'btn btn-outline btn-small link-more', type: 'button', 'aria-expanded': 'false' }, `Show all (${links.length})`);
+      more.addEventListener('click', () => {
+        const open = more.getAttribute('aria-expanded') !== 'true';
+        [...list.children].forEach((li, i) => { li.hidden = !open && i >= LINKS_SHOWN; });
+        more.setAttribute('aria-expanded', String(open));
+        more.textContent = open ? 'Show fewer' : `Show all (${links.length})`;
+        if (open) list.children[LINKS_SHOWN]?.querySelector('a')?.focus();
+      });
+    }
+    linksSec = h('section', { class: 'card dash-sec', 'aria-labelledby': 'home-links' },
+      secHead('folder', 'teal', 'Files & links', 'home-links'), list, more);
+  }
+
+  // Progress (two rings)
+  const lessons = lessonRes.error ? [] : lessonRes.data;
+  const done = new Set(progressRes.error ? [] : progressRes.data.map((r) => r.lesson_id));
+  const lessonsDone = lessons.filter((l) => done.has(l.id)).length;
+  const quizList = quizRes.error ? [] : quizRes.data;
+  const quizzesTaken = quizList.filter((q) => q.state === 'submitted').length;
+  const progItem = (label, n, total, sub, empty) => h('div', { class: 'prog-item' },
+    progressRing(n, total),
+    h('div', { class: 'prog-txt' },
+      h('span', { class: 'prog-label' }, label),
+      h('span', { class: 'prog-sub' }, total ? sub : empty)));
+  const progressSec = h('section', { class: 'card dash-sec', 'aria-labelledby': 'home-progress' },
+    secHead('chart', 'teal', 'Your progress', 'home-progress'),
+    lessonRes.error || progressRes.error || quizRes.error ? loadError(lessonRes.error || progressRes.error || quizRes.error) : null,
+    h('div', { class: 'prog-grid' },
+      progItem('Lessons', lessonsDone, lessons.length, `${lessonsDone} of ${lessons.length} finished`, 'No lessons yet'),
+      progItem('Quizzes', quizzesTaken, quizList.length, `${quizzesTaken} of ${quizList.length} taken`, 'No quizzes yet')));
+
+  // Lessons row
+  let rail = null;
+  const lessonSec = h('section', { class: 'card dash-sec', 'aria-labelledby': 'home-lessons' });
+  if (lessons.length) {
+    rail = lessonRail(lessons, done);
+    mount(lessonSec,
+      secHead('book', 'lime', 'Your lessons', 'home-lessons', h('div', { class: 'dash-head-end' }, rail.buttons, seeAll('#/learn', 'All', 'All lessons'))),
+      rail.rail, rail.dots, rail.counter);
+  } else {
+    mount(lessonSec, secHead('book', 'lime', 'Your lessons', 'home-lessons'),
+      lessonRes.error ? loadError(lessonRes.error) : h('p', { class: 'muted dash-empty' }, 'No lessons yet. New lessons will show here.'));
+  }
+
+  // Quizzes
+  const shownQuizzes = pickQuizzes(quizList);
+  const quizSec = h('section', { class: 'card dash-sec', 'aria-labelledby': 'home-quizzes' },
+    secHead('quiz', 'yellow', 'Quizzes', 'home-quizzes', seeAll('#/quizzes', 'See all', 'See all quizzes')),
+    quizRes.error ? loadError(quizRes.error)
+      : shownQuizzes.length === 0 ? h('p', { class: 'muted dash-empty' }, 'No quizzes right now.')
+        : h('ul', { class: 'quiz-rows' }, shownQuizzes.map(quizRow)));
+
+  // Badges (the newest three)
+  const badgeCount = badgeRes.count ?? badgeRes.data?.length ?? 0;
+  const badgeSec = h('section', { class: 'card dash-sec', 'aria-labelledby': 'home-badges' },
+    secHead('award', 'pink', badgeCount ? `Your badges (${badgeCount})` : 'Your badges', 'home-badges',
+      badgeCount ? seeAll('#/profile', 'See all', 'See all your badges') : null),
+    badgeRes.error ? loadError(badgeRes.error)
+      : badgeRes.data.length === 0 ? h('p', { class: 'muted dash-empty' }, 'No badges yet. Take a quiz to earn your first one!')
+        : h('ul', { class: 'mini-badges' }, badgeRes.data.map((b) => h('li', { class: 'mini-badge' },
+          badgeSvg(b.badges?.design, { size: 58 }),
+          h('strong', {}, b.badges?.name || 'Badge'),
+          h('span', { class: 'small' }, b.quiz_id ? (b.quizzes?.title || 'Quiz') : 'From the admin')))));
+
+  // Need help? (only when the Settings page has a number or an email)
+  const wa = helpWhatsAppUrl();
+  const email = String(state.settings.contact_email || '').trim();
+  const helpSec = wa || email ? h('section', { class: 'card dash-sec', 'aria-labelledby': 'home-help' },
+    h('div', { class: 'help' },
+      h('span', { class: 'sec-icon teal', 'aria-hidden': 'true' }, icon('chat', { size: 18 })),
+      h('div', { class: 'help-text' },
+        h('h2', { id: 'home-help' }, 'Need help?'),
+        h('p', {}, wa ? 'Message the admin team on WhatsApp.' : 'Email the admin team.')),
+      h('div', { class: 'help-actions' },
+        wa ? extLink(wa, 'WhatsApp', { class: 'btn btn-small btn-outline' }) : null,
+        email ? h('p', { class: 'help-email' }, icon('mail', { size: 16 }), h('span', {}, email)) : null))) : null;
+
+  // Laptop: two columns. Phone: one column in its own order. The boxes are
+  // moved (not copied), so the reading order always matches what you see.
+  const left = [announcementsSec, progressSec, lessonSec];
+  const right = [linksSec, quizSec, badgeSec, helpSec].filter(Boolean);
+  const phoneOrder = [announcementsSec, linksSec, progressSec, lessonSec, quizSec, badgeSec, helpSec].filter(Boolean);
+  const grid = h('div', { class: 'dash-grid' });
+  const wide = window.matchMedia('(min-width: 1024px)');
+  const place = () => {
+    if (wide.matches) mount(grid, h('div', { class: 'dash-col' }, left), h('div', { class: 'dash-col' }, right));
+    else mount(grid, phoneOrder);
+  };
+  place();
+  const onChange = () => {
+    if (!grid.isConnected) { wide.removeEventListener('change', onChange); return; }
+    const at = rail ? rail.at() : 0;
+    place();
+    rail?.restore(at);   // moving the row back to where it was
+  };
+  wide.addEventListener('change', onChange);
+
+  return h('div', { class: 'dash' }, hello, grid);
 }
 
 // ---------------------------------------------------------------------
@@ -132,7 +458,7 @@ export async function profile() {
       h('dl', { class: 'dl' },
         row('mail', 'Email', p.email),
         row('phone', 'Phone', p.phone),
-        row('mapPin', 'Area', p.area),
+        row('mapPin', 'Area', placeText(p)),
         row('sparkles', 'Skills', p.skills),
         row('clock', 'Registered', fmtDate(p.created_at))),
       h('p', { class: 'hint dl-hint' }, 'Need to change something? Please ask the admin.')));
@@ -185,7 +511,7 @@ export async function learn() {
   if (lessonsRes.error) return notice('error', errText(lessonsRes.error));
   const done = new Set((progressRes.data || []).map((r) => r.lesson_id));
   const lessons = lessonsRes.data;
-  const head = pageHead('Learn', { subtitle: 'Short lessons to help you volunteer well. Tick each one when you finish it.' });
+  const head = pageHead('Learn', { subtitle: 'Short lessons to help you get started. Tick each one when you finish it.' });
   if (!lessons.length) {
     return h('div', { class: 'stack' }, head,
       emptyState('book', 'No lessons yet', 'New lessons will appear here. Please check back soon.'));
@@ -203,7 +529,9 @@ export async function learn() {
   };
   updateSummary();
 
-  const firstOpen = lessons.find((l) => !done.has(l.id))?.id;
+  // #/learn?open=5 (from the Home page) opens that lesson; otherwise the first one not done.
+  const wanted = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('open'));
+  const firstOpen = lessons.some((l) => l.id === wanted) ? wanted : lessons.find((l) => !done.has(l.id))?.id;
   const items = lessons.map((l, i) => {
     const box = h('input', { type: 'checkbox', id: `done-${l.id}`, checked: done.has(l.id) });
     const num = h('span', { class: 'lesson-num', 'aria-hidden': 'true' });
@@ -228,8 +556,17 @@ export async function learn() {
       if (box.checked) toast('Nice! Lesson marked as done.', 'ok');
     });
     paint();
+    const summaryEl = h('summary', {}, num, h('span', { class: 'lesson-title' }, l.title, stateText), icon('chevronDown', { size: 22, className: 'chev' }));
+    if (l.id === wanted) {
+      // After the page is on screen: scroll to the lesson and put the keyboard on it.
+      requestAnimationFrame(() => {
+        if (!item.isConnected) return;
+        item.scrollIntoView({ block: 'start' });
+        summaryEl.focus({ preventScroll: true });
+      });
+    }
     mount(item,
-      h('summary', {}, num, h('span', { class: 'lesson-title' }, l.title, stateText), icon('chevronDown', { size: 22, className: 'chev' })),
+      summaryEl,
       h('div', { class: 'lesson-body' },
         l.body ? h('p', { class: 'pre lesson-text' }, l.body) : null,
         media(l.video_url),
@@ -522,7 +859,7 @@ export async function announcements() {
     list.append(...next.map((a) => h('article', { class: 'card post' },
       h('div', { class: 'post-meta' },
         h('span', { class: 'inline-badge' }, icon('calendar', { size: 16 }), fmtDate(a.created_at)),
-        daysSince(a.created_at) <= 7 ? pill('pill pill-brand', null, 'New') : null),
+        isNew(a.created_at) ? pill('pill pill-yellow', '✨', 'New') : null),
       h('h2', {}, a.title),
       h('p', { class: 'pre post-body' }, a.body))));
     more.hidden = shown >= data.length;

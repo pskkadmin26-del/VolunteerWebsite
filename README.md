@@ -11,11 +11,12 @@ A website where volunteers register, learn, take quizzes and earn badges, and wh
 | Path | What it is |
 |---|---|
 | `index.html` | The one page of the site. Also holds the security policy (Content-Security-Policy). |
-| `config.js` | **Your settings**: Supabase address and publishable key, organisation name, logo, contact details. The only file most people need to edit. |
+| `config.js` | **Your settings**: Supabase address and publishable key, the website's name, the word for your people ("volunteer"), logo, CAPTCHA key. The only file most people need to edit. |
 | `css/style.css` | The whole look: colours, spacing, layout. |
 | `js/app.js` | Menus, page switching, who may open which page. |
-| `js/pages/` | The pages: `public.js` (home, register, log in), `volunteer.js`, `admin*.js`, `mfa.js` (two-factor login). |
+| `js/pages/` | The pages: `public.js` (home, register, log in), `volunteer.js` (Home, Learn, Quizzes, profile), `admin*.js` (dashboard, volunteers, content, Links & files, Settings), `mfa.js` (two-factor login). |
 | `js/ui.js`, `js/icons.js`, `js/badges.js` | Shared building blocks, icons and the 12 badge designs. |
+| `js/words.js`, `js/areas.js`, `js/links.js` | The word "volunteer" from `config.js`, the state and area picker, and the Files & links buttons. |
 | `js/vendor/` | A copy of the Supabase library (supabase-js 2.120.1) and its licence. |
 | `fonts/` | The Plus Jakarta Sans font and its licence. |
 | `assets/` | App icons, and your logo if you add one. |
@@ -25,11 +26,11 @@ A website where volunteers register, learn, take quizzes and earn badges, and wh
 
 ## Making it yours
 
-**Name and logo.** In `config.js`, set `ORG_NAME`. For a logo, put the image in `assets/` and set `LOGO_URL`, e.g. `'assets/logo.png'`.
+**Name, logo, app icon and the word "volunteer".** See [CHANGE-NAME-AND-LOGO.md](CHANGE-NAME-AND-LOGO.md).
 
-**Contact details.** In `config.js`, fill in `CONTACT_WHATSAPP` (digits with country code, e.g. `60123456789`) and/or `CONTACT_EMAIL`. They show at the bottom of every page.
-
-**App icon.** Replace `assets/icon.svg`, `assets/icon-192.png` (192×192), `assets/icon-512.png` (512×512), `assets/icon-maskable-512.png` (512×512, design inside the middle 80%, no transparent corners) and `assets/apple-touch-icon.png` (180×180, no transparent corners). Keep the same file names.
+**On the website itself (admin menu, no files to edit):**
+- **Settings:** the "Need help?" WhatsApp number and email, sign-ups open or closed, whether people on a break or inactive may still use the website, and the list of areas for the sign-up form.
+- **Links & files:** buttons to your Google Sheets, Excel files, Drive folders and forms, for volunteers (on their Home page) or for admins only (on the dashboard).
 
 **Colours.** The brand colours are at the top of `css/style.css` (`--brand`, `--brand-strong`, …). If you change them:
 - also change `theme-color` in `index.html` and `theme_color` in `manifest.webmanifest`, and the badge ink colour `INK` in `js/badges.js`;
@@ -44,6 +45,8 @@ The code is public, so **the database does all the protecting**; hiding a button
 - The owner must use two-factor login: the database gives the owner's account admin powers only after a code from the authenticator app (`aal2`). Helper admins don't need it, so they should use strong passwords.
 - The site only uses the **publishable** key. Never put the secret / service_role key anywhere in this project.
 - Text typed by users is always shown as plain text (never as HTML), and only `https://` links are allowed.
+- Settings, links and the area lists follow the same rules: everyone may read the settings and areas (the sign-up form needs them), only admins may change them, and the database itself records who changed a setting last. Volunteers only ever receive the links that are shown and meant for them; admin-only links never reach their phones. The database refuses any link that does not start with `https://`.
+- Settings can let people on a break or inactive keep using the website; they keep their status, never get admin powers, and *pending* people are never let in. Closing sign-ups makes the database refuse every new account.
 
 ## How it stays reliable
 

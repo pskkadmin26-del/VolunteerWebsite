@@ -1,6 +1,6 @@
 // =====================================================================
 //  Admin: badge manager. Create / edit badges (12 designs), switch them on
-//  or off, see how many volunteers hold each, give or remove by hand.
+//  or off, see how many people hold each, give or remove by hand.
 // =====================================================================
 import { sb, fetchAll } from '../supabase.js';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../ui.js';
 import { icon } from '../icons.js';
 import { badgeSvg, DESIGNS, DESIGN_KEYS } from '../badges.js';
+import { W, countPeople } from '../words.js';
 
 let pickerCount = 0;
 
@@ -105,19 +106,19 @@ export async function page(_params, { go }) {
       h('div', { class: 'badge-admin-text' },
         h('strong', {}, b.name),
         b.description ? h('span', { class: 'small' }, b.description) : null,
-        h('span', { class: 'small' }, b.builtin_key ? 'Ready-made · ' : '', count === 1 ? '1 volunteer holds this' : `${count} volunteers hold this`),
+        h('span', { class: 'small' }, b.builtin_key ? 'Ready-made · ' : '', `${countPeople(count)} ${count === 1 ? 'holds' : 'hold'} this`),
         b.enabled ? pill('pill pill-lime', '✅', 'On') : pill('pill pill-pink', '⏸️', 'Off')),
       h('div', { class: 'row-actions' }, edit, toggle));
   }));
 
   // --- give / remove by hand ---
   const personSel = h('select', { id: 'give-person' },
-    select([{ value: '', label: '— Choose a volunteer —' }, ...peopleRes.data.map((p) => ({ value: p.id, label: p.full_name || '(no name)' }))]));
+    select([{ value: '', label: '— Choose someone —' }, ...peopleRes.data.map((p) => ({ value: p.id, label: p.full_name || '(no name)' }))]));
   const enabledBadges = badges.filter((b) => b.enabled);
   const badgeSel = h('select', { id: 'give-badge' }, select(enabledBadges.map((b) => ({ value: b.id, label: b.name }))));
   const giveBtn = h('button', { type: 'button', class: 'btn' }, icon('award', { size: 18 }), 'Give badge');
   const held = h('div', { 'aria-live': 'polite' });
-  const heldTitle = h('h3', { hidden: true }, 'Badges this volunteer holds');
+  const heldTitle = h('h3', { hidden: true }, 'Badges they hold');
 
   let heldRequest = 0;
   async function showHeld() {
@@ -133,7 +134,7 @@ export async function page(_params, { go }) {
         icon('trash', { size: 16 }), 'Remove');
       rm.addEventListener('click', async () => {
         const fromQuiz = vb.quiz_id ? '\n\nThis badge came from a quiz. To let them earn it again, reset their quiz attempt instead.' : '';
-        if (!(await confirmBox(`"${vb.badges?.name}" will be taken away from this volunteer.${fromQuiz}`,
+        if (!(await confirmBox(`"${vb.badges?.name}" will be taken away from them.${fromQuiz}`,
           { title: 'Remove this badge?', ok: 'Remove badge', danger: true }))) return;
         await busy(rm, async () => {
           const { error: e } = await sb.from('volunteer_badges').delete().eq('id', vb.id);
@@ -151,7 +152,7 @@ export async function page(_params, { go }) {
   }
   personSel.addEventListener('change', showHeld);
   giveBtn.addEventListener('click', () => busy(giveBtn, async () => {
-    if (!personSel.value || !badgeSel.value) { toast('Choose a volunteer and a badge.', 'error'); return; }
+    if (!personSel.value || !badgeSel.value) { toast('Choose a person and a badge.', 'error'); return; }
     const { error } = await sb.from('volunteer_badges').insert({ user_id: personSel.value, badge_id: Number(badgeSel.value) });
     if (error) { toast(errText(error), 'error'); return; }
     toast('Badge given.', 'ok');
@@ -168,10 +169,10 @@ export async function page(_params, { go }) {
     h('section', { class: 'card stack-sm' },
       h('div', { class: 'card-head' }, h('h2', {}, 'Give or remove a badge by hand')),
       peopleRes.data.length === 0
-        ? h('p', { class: 'muted' }, 'There are no active volunteers yet.')
+        ? h('p', { class: 'muted' }, `There are no active ${W.people} yet.`)
         : h('div', { class: 'stack-sm' },
           h('div', { class: 'grid-2' },
-            h('div', { class: 'field' }, h('label', { for: 'give-person' }, 'Volunteer'), personSel),
+            h('div', { class: 'field' }, h('label', { for: 'give-person' }, W.Person), personSel),
             h('div', { class: 'field' }, h('label', { for: 'give-badge' }, 'Badge'), badgeSel)),
           enabledBadges.length === 0 ? notice('warn', 'Switch on a badge first.') : giveBtn,
           heldTitle,

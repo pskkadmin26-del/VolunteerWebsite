@@ -1,7 +1,7 @@
 {
-  "name": "Volunteer Portal",
-  "short_name": "Volunteers",
-  "description": "Register as a volunteer, learn, take quizzes and earn badges.",
+  "name": "PSKK Volunteer",
+  "short_name": "PSKK Volunteer",
+  "description": "Sign up, learn, take quizzes and earn badges.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

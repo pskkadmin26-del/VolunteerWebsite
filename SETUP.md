@@ -26,6 +26,8 @@ This guide takes you from nothing to a working site. It takes about 30–45 minu
 
 You can run the script again later, for example after an update. It keeps your data. It never deletes tables or volunteers.
 
+**After every update of the website files, run the latest `schema.sql` again straight away** (same steps). Until you do, new pages may show a message that the database needs the latest `supabase/schema.sql`.
+
 > Ignore the files in `supabase/tests/`. They are for testing on a separate computer, never for your real project.
 
 ## 3. Set up logins (Authentication)
@@ -70,6 +72,8 @@ Go to **Authentication → Multi-Factor**. Make sure **TOTP (App Authenticator)*
 ### 3f. Keep "Allow new users to sign up" ON
 Volunteers register themselves. Every new account starts as *pending* and sees nothing until you approve it.
 
+To stop sign-ups for a while, use the website instead: admin menu → **Settings → Sign-ups**. While sign-ups are closed, the database refuses **every** new account, including one you add with **Add user** in the Supabase dashboard, so open sign-ups first if you need to do that.
+
 ## 4. Recommended: turn on CAPTCHA for sign-ups
 
 This stops robots creating hundreds of fake accounts.
@@ -90,11 +94,11 @@ Do steps 2 and 3 together: once CAPTCHA is on in Supabase, sign-up, login and "f
    - `SUPABASE_PUBLISHABLE_KEY`: your publishable key
    - `ORG_NAME`: your organisation's name
 5. Optional: edit `PRIVACY_NOTE` (shown on the registration form).
-6. Optional: fill in `CONTACT_WHATSAPP` (digits only, with the country code, e.g. `60123456789`) and `CONTACT_EMAIL`. They appear at the bottom of every page. Leave them as `''` to hide them.
+6. The "Need help?" WhatsApp number and email are not in this file: set them on the website once you are the owner (admin menu → **Settings**).
 
 > ⚠️ **Never** use the **secret** key (`sb_secret_…`) or the **service_role** key anywhere in this project. Those keys skip every security rule. The publishable key is safe to publish because the database rules decide what it can do.
 
-**Logo later:** put your logo in the `assets` folder (e.g. `assets/logo.png`) and set `LOGO_URL: 'assets/logo.png'` in `config.js`. The app icon (shown when someone adds the site to their phone's home screen) is `assets/icon.svg` plus the PNG files next to it. See README.md to replace them with your own.
+**Name, logo and app icon later:** see [CHANGE-NAME-AND-LOGO.md](CHANGE-NAME-AND-LOGO.md).
 
 ## 6. Make yourself the owner (the one super admin)
 
@@ -151,13 +155,21 @@ In the project folder, run `python3 -m http.server 8000` and open `http://localh
 ## Everyday admin
 
 - **Approve volunteers:** Volunteers → **Approve**. "Active since" starts on the first approval and never resets.
-- **Find people by status:** the Volunteers list has tabs for **All, Pending, Active, On break** and **Inactive**, with a count on each.
-- **Put on break** (Volunteers → **Manage**) when someone is away for a while, e.g. exams, travel or a new baby. They keep their history but can't see lessons, quizzes or news until you tap **End break**. Their page tells them they are on a break.
+- **Find people by status:** the Volunteers list has tabs for **All, Pending, Active, On break** and **Inactive**, with a count on each. You can also filter by **state**, **area** and **New this month**. The number boxes on the dashboard open the matching list.
+- **Put on break** (Volunteers → **Manage**) when someone is away for a while, e.g. exams, travel or a new baby. They keep their history but can't see lessons, quizzes or news until you tap **End break**. Their page tells them they are on a break. If you would rather let people on a break keep using the website, turn on **Settings → Volunteers on break can use the website** (there is the same switch for inactive people). They keep their status, and admin pages always need "Active".
 - **Deactivate** when someone has stopped volunteering. They keep their history but see nothing. **Reactivate** brings them back. Use this instead of delete if you may want them back.
 - **Delete** (owner only) removes the person *and their login* (done safely inside the database, without the secret key). It cannot be undone.
 - **Quizzes:** Quiz builder → **New quiz**. Paste questions from Excel with columns `Question | A | B | C | D | Answer`.
 - **Release marks:** quiz **Results** → **Release marks** (for quizzes set to "only after I tap Release marks").
 - **On phones:** volunteers can add the site to their home screen so it opens like an app. iPhone: **Share → Add to Home Screen**. Android (Chrome): **⋮ → Add to Home screen** (or **Install app**).
+- **Settings** (every admin can change them; each shows who changed it last and when):
+  - **Who can use the website:** the on-break and inactive switches above.
+  - **Sign-ups:** open or closed, and the message people see while they are closed.
+  - **"Need help?" contact:** a WhatsApp number and/or email. Volunteers see a "Need help?" box on their Home page, and both show at the bottom of every page, also for visitors. Use your organisation's number and email, not someone's personal ones. Leave both empty to hide them.
+  - **Areas for the sign-up form:** people choose their state, then their area. Sabah starts with its 30 districts; add, rename or remove areas here. Renaming an area also changes it for everyone who already chose it. A state without a list gets a box to type the town.
+- **Links & files** (admin menu → Content): buttons that open your Google Sheets, Excel files, Drive folders or forms in a new tab. Choose a colour, and whether it is for active volunteers (their Home page) or for admins only (your dashboard). Links must start with `https://`.
+  - The website only keeps the link. **Who can open the file is set in the file's own Share settings** (Google: **Share → General access**). "Anyone with the link" means anyone who gets the link, even after they leave, so don't put phone numbers or other personal details in a file shared that way.
+  - For a shared logsheet where each person has their own tab, use **Data → Protect sheets and ranges** in Google Sheets so people can't change other people's tabs by mistake.
 
 ## Keeping it running
 

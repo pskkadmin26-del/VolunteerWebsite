@@ -59,6 +59,11 @@ const SHAPES = {
   chart: '<path d="M4 4v16h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/>',
   userPlus: '<circle cx="10" cy="8" r="4"/><path d="M3 20.5c.8-3.9 3.6-6 7-6 1.4 0 2.7.3 3.8 1"/><path d="M18 14v6M15 17h6"/>',
   userX: '<circle cx="10" cy="8" r="4"/><path d="M3 20.5c.8-3.9 3.6-6 7-6 1.4 0 2.7.3 3.8 1"/><path d="m15.5 14.5 5 5M20.5 14.5l-5 5"/>',
+  sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
+  sheet: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M4 14.8h16M10 9.5V20"/>',
+  form: '<rect x="4.5" y="3.5" width="15" height="17" rx="2"/><path d="m8 9 1.3 1.3L11.6 8M8 14.6l1.3 1.3 2.3-2.3M14.2 9.3h2.4M14.2 14.9h2.4"/>',
+  folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z"/>',
 };
 
 const NS = 'http://www.w3.org/2000/svg';
