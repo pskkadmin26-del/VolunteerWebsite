@@ -5,6 +5,7 @@ A website where volunteers register, learn, take quizzes and earn badges, and wh
 - **Setting it up:** follow [SETUP.md](SETUP.md), step by step. No coding needed.
 - **Before launch:** work through [SECURITY-CHECKLIST.md](SECURITY-CHECKLIST.md) with test accounts.
 - **Keeping it running:** see "Keeping it running" in SETUP.md (free-plan pausing, backups, a monthly check).
+- **Handing it over to a new owner:** follow [HANDOVER.md](HANDOVER.md) (the accounts, and moving the two-factor codes to the new owner's phone).
 
 ## What is in this folder
 

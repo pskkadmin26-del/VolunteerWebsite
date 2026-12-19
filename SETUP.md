@@ -136,6 +136,8 @@ update public.profiles set role = 'owner', status = 'active' where email = 'new-
 ```
 The new owner then logs out and in again, and the site asks them to set up two-factor login before the admin pages open.
 
+For a full handover (the Gmail, GitHub and Supabase accounts too, and moving every two-factor code to the new owner's phone), follow [HANDOVER.md](HANDOVER.md).
+
 ## 7. Upload to GitHub and turn on Pages
 
 1. On GitHub, create a **public** repository (e.g. `my-website`), or use your existing one.
