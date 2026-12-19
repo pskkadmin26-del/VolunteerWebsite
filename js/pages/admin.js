@@ -740,7 +740,7 @@ export async function announcements() {
           }
           return h('li', { class: `card post${a.pinned ? ' is-pinned' : ''}` },
             h('div', { class: 'post-meta' },
-              a.pinned ? pill('pill pill-pink', '📌', 'Pinned') : null,
+              a.pinned ? pill('pill pill-pinned', '📌', 'Pinned') : null,
               a.published ? pill('pill pill-lime', '✅', 'Published') : pill('pill pill-yellow', '⏳', 'Draft'),
               h('span', { class: 'inline-badge' }, icon('calendar', { size: 16 }), fmtDateTime(a.created_at))),
             h('h2', {}, a.title),

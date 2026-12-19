@@ -28,6 +28,8 @@ A website where volunteers register, learn, take quizzes and earn badges, and wh
 
 **Name, logo, app icon and the word "volunteer".** See [CHANGE-NAME-AND-LOGO.md](CHANGE-NAME-AND-LOGO.md).
 
+**Colour of pinned announcements and of the Files & links buttons.** See [CHANGE-COLOURS.md](CHANGE-COLOURS.md).
+
 **On the website itself (admin menu, no files to edit):**
 - **Settings:** the "Need help?" WhatsApp number and email, sign-ups open or closed, whether people on a break or inactive may still use the website, and the list of areas for the sign-up form.
 - **Links & files:** buttons to your Google Sheets, Excel files, Drive folders and forms. Tick who sees each one: volunteers (on their Home page), admins (on the dashboard), or both.

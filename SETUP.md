@@ -98,7 +98,7 @@ Do steps 2 and 3 together: once CAPTCHA is on in Supabase, sign-up, login and "f
 
 > ⚠️ **Never** use the **secret** key (`sb_secret_…`) or the **service_role** key anywhere in this project. Those keys skip every security rule. The publishable key is safe to publish because the database rules decide what it can do.
 
-**Name, logo and app icon later:** see [CHANGE-NAME-AND-LOGO.md](CHANGE-NAME-AND-LOGO.md).
+**Name, logo and app icon later:** see [CHANGE-NAME-AND-LOGO.md](CHANGE-NAME-AND-LOGO.md). **Colours of pinned announcements and links:** see [CHANGE-COLOURS.md](CHANGE-COLOURS.md).
 
 ## 6. Make yourself the owner (the one super admin)
 

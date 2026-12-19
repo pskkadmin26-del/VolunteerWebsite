@@ -12,6 +12,9 @@
      icon tiles, soft backgrounds. Text on them is always near-black.
    - Borders of input boxes are #7A8E8B (3.46:1), so boxes are easy to see.
    - To change the main colour later, edit the --brand... lines below.
+   - Pinned announcements and the Files & links buttons have their own
+     colour lines below ("Colours you can change easily"). How to change
+     them: see CHANGE-COLOURS.md.
    ===================================================================== */
 
 /* Plus Jakarta Sans (SIL Open Font License, see fonts/OFL-plus-jakarta-sans.txt).
@@ -64,6 +67,41 @@
   --pink-tint: #FDEDF4;
   --yellow-tint: #FFFCCB;
   --lime-tint: #F1F6D3;
+
+  /* ===== Colours you can change easily (how: see CHANGE-COLOURS.md) =====
+     Text and icons on these colours are always dark, so keep every "box"
+     colour very light, and every "tag" or "icon" colour light or bright
+     (never dark). */
+
+  /* Pinned announcements */
+  --pinned-box: #FDEDF4;       /* the box (light pink) */
+  --pinned-edge: #E99DBE;      /* its border and the stripe on its left side */
+  --pinned-tag: #F7B7D3;       /* the "📌 Pinned" tag */
+
+  /* Files & links: the 5 colours an admin can choose for a link.
+     box = the button, edge = its border, icon = the square with the icon
+     (and the dot next to the colour's name when choosing it). */
+  /* Teal */
+  --link-teal-box: #E6F6F5;
+  --link-teal-edge: #CDEDEA;
+  --link-teal-icon: #00A99E;
+  /* Sky */
+  --link-sky-box: #E2F5FD;
+  --link-sky-edge: #B6E4F8;
+  --link-sky-icon: #6DCFF6;
+  /* Pink */
+  --link-pink-box: #FDEDF4;
+  --link-pink-edge: #F0B3CD;
+  --link-pink-icon: #F7B7D3;
+  /* Yellow */
+  --link-yellow-box: #FFFCCB;
+  --link-yellow-edge: #ECE27F;
+  --link-yellow-icon: #FFF32A;
+  /* Lime */
+  --link-lime-box: #F1F6D3;
+  --link-lime-edge: #D9E59B;
+  --link-lime-icon: #BFD730;
+  /* ===== end of the colours you can change easily ===== */
 
   /* Shape, depth, motion */
   --r-sm: 10px;
@@ -424,6 +462,7 @@ body.has-tabbar .site-footer { padding-bottom: calc(var(--tabbar-h) + env(safe-a
 .pill-sky { background: var(--sky); }
 .pill-soft { background: var(--surface-2); border-color: var(--border); color: var(--muted); }
 .pill-brand { background: var(--brand-tint); border-color: var(--brand-tint-2); color: var(--brand-stronger); }
+.pill-pinned { background: var(--pinned-tag); }
 
 /* ---------- Notices ---------- */
 .notice {
@@ -876,8 +915,8 @@ input[type="checkbox"], input[type="radio"] { width: 1.25rem; height: 1.25rem; m
 .post-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; color: var(--muted); font-size: .86rem; font-weight: 650; }
 .post h2 { margin: .1rem 0 .2rem; font-size: 1.15rem; }
 .post-body { margin: 0; font-size: 1rem; line-height: 1.7; }
-/* Pinned announcements: a pink tint and a "📌 Pinned" tag (the word, not only the colour) */
-.post.is-pinned { background: var(--pink-tint); border-color: #E99DBE; box-shadow: inset 5px 0 0 #E99DBE, var(--shadow); }
+/* Pinned announcements: their own colour (--pinned-... at the top) and a "📌 Pinned" tag (the word, not only the colour) */
+.post.is-pinned { background: var(--pinned-box); border-color: var(--pinned-edge); box-shadow: inset 5px 0 0 var(--pinned-edge), var(--shadow); }
 
 /* ---------- Dialogs ---------- */
 .dialog {
@@ -1112,7 +1151,7 @@ body.has-tabbar .sticky-save { bottom: calc(var(--tabbar-h) + env(safe-area-inse
 .ann-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
 .ann { display: grid; gap: .3rem; padding: .85rem .95rem; border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--border); }
 .ann.is-new { background: var(--sky-tint); border-color: #B6E4F8; }
-.ann.is-pinned { background: var(--pink-tint); border-color: #E99DBE; box-shadow: inset 4px 0 0 #E99DBE; }
+.ann.is-pinned { background: var(--pinned-box); border-color: var(--pinned-edge); box-shadow: inset 4px 0 0 var(--pinned-edge); }
 .ann-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
 .ann-title { font-weight: 750; line-height: 1.3; overflow-wrap: anywhere; }
 .ann-top .pill { flex: none; }
@@ -1200,24 +1239,24 @@ body.has-tabbar .sticky-save { bottom: calc(var(--tabbar-h) + env(safe-area-inse
 .link-more { margin-top: .75rem; }
 .link-btn {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .8rem; min-height: 64px;
-  padding: .7rem .85rem; border-radius: var(--r); border: 1px solid var(--brand-tint-2); background: var(--brand-tint);
+  padding: .7rem .85rem; border-radius: var(--r); border: 1px solid var(--link-teal-edge); background: var(--link-teal-box);
   color: var(--text); text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s var(--ease);
 }
 a.link-btn:hover { color: var(--text); text-decoration: none; border-color: var(--brand-strong); box-shadow: var(--shadow); transform: translateY(-1px); }
 a.link-btn:focus-visible { outline: 3px solid var(--brand-strong); outline-offset: 2px; }
-.link-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--brand); color: var(--on-brand); }
+.link-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--link-teal-icon); color: var(--on-brand); }
 .link-text { display: grid; gap: .1rem; min-width: 0; }
 .link-title { font-weight: 760; line-height: 1.3; overflow-wrap: anywhere; }
 .link-sub { font-size: .84rem; color: var(--muted); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .link-go { color: var(--muted); display: grid; }
-.link-sky { background: var(--sky-tint); border-color: #B6E4F8; }
-.link-sky .link-icon { background: var(--sky); color: var(--text); }
-.link-pink { background: var(--pink-tint); border-color: #F0B3CD; }
-.link-pink .link-icon { background: var(--pink); color: var(--text); }
-.link-yellow { background: var(--yellow-tint); border-color: #ECE27F; }
-.link-yellow .link-icon { background: var(--yellow); color: var(--text); }
-.link-lime { background: var(--lime-tint); border-color: #D9E59B; }
-.link-lime .link-icon { background: var(--lime); color: var(--text); }
+.link-sky { background: var(--link-sky-box); border-color: var(--link-sky-edge); }
+.link-sky .link-icon { background: var(--link-sky-icon); color: var(--text); }
+.link-pink { background: var(--link-pink-box); border-color: var(--link-pink-edge); }
+.link-pink .link-icon { background: var(--link-pink-icon); color: var(--text); }
+.link-yellow { background: var(--link-yellow-box); border-color: var(--link-yellow-edge); }
+.link-yellow .link-icon { background: var(--link-yellow-icon); color: var(--text); }
+.link-lime { background: var(--link-lime-box); border-color: var(--link-lime-edge); }
+.link-lime .link-icon { background: var(--link-lime-icon); color: var(--text); }
 
 /* Admin: Links & files page */
 .group-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .5rem 1rem; }
@@ -1242,11 +1281,11 @@ a.link-btn:focus-visible { outline: 3px solid var(--brand-strong); outline-offse
 .choice-block { align-items: flex-start; }
 .choice-block input { margin-top: .15rem; }
 .swatch { width: 20px; height: 20px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(3, 31, 28, .25); }
-.swatch-teal { background: var(--brand); }
-.swatch-sky { background: var(--sky); }
-.swatch-pink { background: var(--pink); }
-.swatch-yellow { background: var(--yellow); }
-.swatch-lime { background: var(--lime); }
+.swatch-teal { background: var(--link-teal-icon); }
+.swatch-sky { background: var(--link-sky-icon); }
+.swatch-pink { background: var(--link-pink-icon); }
+.swatch-yellow { background: var(--link-yellow-icon); }
+.swatch-lime { background: var(--link-lime-icon); }
 .fieldset { min-width: 0; }
 .link-preview { display: grid; gap: .45rem; padding: .85rem; border-radius: var(--r); border: 1.5px dashed var(--border-strong); background: var(--surface); }
 .link-preview > p { margin: 0; font-weight: 700; }

@@ -293,7 +293,7 @@ export async function home() {
             h('div', { class: 'ann-top' },
               h('span', { class: 'ann-title' }, a.title),
               // One tag at most, so the title keeps its room on a phone: "Pinned" wins over "New".
-              a.pinned ? pill('pill pill-pink', '📌', 'Pinned') : fresh ? pill('pill pill-yellow', '✨', 'New') : null),
+              a.pinned ? pill('pill pill-pinned', '📌', 'Pinned') : fresh ? pill('pill pill-yellow', '✨', 'New') : null),
             a.body ? h('p', { class: 'ann-body' }, a.body) : null,
             h('span', { class: 'ann-date' }, fmtDate(a.created_at)));
         })));
@@ -877,7 +877,7 @@ export async function announcements() {
     shown += next.length;
     list.append(...next.map((a) => h('article', { class: `card post${a.pinned ? ' is-pinned' : ''}` },
       h('div', { class: 'post-meta' },
-        a.pinned ? pill('pill pill-pink', '📌', 'Pinned') : null,
+        a.pinned ? pill('pill pill-pinned', '📌', 'Pinned') : null,
         h('span', { class: 'inline-badge' }, icon('calendar', { size: 16 }), fmtDate(a.created_at)),
         isNew(a.created_at) ? pill('pill pill-yellow', '✨', 'New') : null),
       h('h2', {}, a.title),
