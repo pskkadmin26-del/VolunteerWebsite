@@ -31,15 +31,18 @@ The words between `/*` and `*/` are only notes for people. You can leave them or
 
 ## 1. Pinned announcements
 
-These 3 lines decide how a pinned announcement looks: on the Home page, on the Announcements page and on the admin page.
+These 4 lines decide how a pinned announcement looks: on the Home page, on the Announcements page and on the admin page.
 
 ```css
   --pinned-box: #FDEDF4;       /* the box (light pink) */
-  --pinned-edge: #E99DBE;      /* its border and the stripe on its left side */
+  --pinned-edge: #E99DBE;      /* its thin border */
   --pinned-tag: #F7B7D3;       /* the "📌 Pinned" tag */
+  --pinned-stripe: #E80088;    /* the bold stripe on its left side (magenta) */
 ```
 
-The easiest way: copy the 3 codes of one row of the [ready-made colours](#3-ready-made-colours) below.
+The stripe has no text on it, so it can be a strong colour. Now it is magenta, `#E80088`.
+
+The easiest way: copy the 4 codes of one row of the [ready-made colours](#3-ready-made-colours) below.
 
 ## 2. Files & links
 
@@ -71,18 +74,18 @@ Links that already use Lime turn orange too.
 
 ## 3. Ready-made colours
 
-Each row has been checked: the text on these colours is easy to read and meets the accessibility standard (WCAG AA).
+Each row has been checked: the text on these colours is easy to read and meets the accessibility standard (WCAG AA), and each stripe stands out clearly from its box.
 
-| Colour | box | edge | tag / icon |
-|---|---|---|---|
-| Pink (pinned now) | `#FDEDF4` | `#E99DBE` | `#F7B7D3` |
-| Yellow | `#FFFCCB` | `#E3D600` | `#FFF32A` |
-| Sky | `#E2F5FD` | `#5BC0EA` | `#6DCFF6` |
-| Lime | `#F1F6D3` | `#9DB31D` | `#BFD730` |
-| Teal | `#E6F6F5` | `#00A99E` | `#5FD0C6` |
-| Orange | `#FFF0E0` | `#F2A65A` | `#FFB870` |
-| Red | `#FFEBEB` | `#F08A8A` | `#FFA3A3` |
-| Purple | `#F3EEFF` | `#B9A2F2` | `#CDBBFA` |
+| Colour | box | edge | tag / icon | stripe (pinned only) |
+|---|---|---|---|---|
+| Pink (pinned now) | `#FDEDF4` | `#E99DBE` | `#F7B7D3` | `#E80088` |
+| Yellow | `#FFFCCB` | `#E3D600` | `#FFF32A` | `#B38B00` |
+| Sky | `#E2F5FD` | `#5BC0EA` | `#6DCFF6` | `#0288D1` |
+| Lime | `#F1F6D3` | `#9DB31D` | `#BFD730` | `#679200` |
+| Teal | `#E6F6F5` | `#00A99E` | `#5FD0C6` | `#008C82` |
+| Orange | `#FFF0E0` | `#F2A65A` | `#FFB870` | `#E66000` |
+| Red | `#FFEBEB` | `#F08A8A` | `#FFA3A3` | `#E53935` |
+| Purple | `#F3EEFF` | `#B9A2F2` | `#CDBBFA` | `#7E57C2` |
 
 For example, to make pinned announcements orange:
 
@@ -90,9 +93,10 @@ For example, to make pinned announcements orange:
   --pinned-box: #FFF0E0;
   --pinned-edge: #F2A65A;
   --pinned-tag: #FFB870;
+  --pinned-stripe: #E66000;
 ```
 
-For a link colour, use the **tag / icon** code for the `-icon` line.
+For a link colour, use the **tag / icon** code for the `-icon` line. Links have no stripe, so skip that column.
 
 ## 4. Choosing your own colours
 
@@ -100,12 +104,15 @@ Text and icons on these colours are always **dark**. So:
 - **box**: a very light colour, almost white.
 - **edge**: a little stronger than the box.
 - **tag / icon**: a bright or soft colour. **Never a dark one.**
+- **stripe**: a strong colour. It has no text on it, so it may be dark.
 
 To be sure it is easy to read, check it at **webaim.org/resources/contrastchecker**:
 - Foreground `#4A5D5B` (the grey text), Background: your **box** code.
 - Foreground `#10211F` (the dark text), Background: your **tag / icon** code.
 
 Both must show **Pass** next to "WCAG AA" for normal text.
+
+For the stripe: Foreground your **stripe** code, Background your **box** code. "Graphical Objects and User Interface Components" should show **Pass**, so the stripe stands out clearly.
 
 Pinned announcements always say **📌 Pinned** in words, so people who don't see colours well still know which ones are pinned.
 
