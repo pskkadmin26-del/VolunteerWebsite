@@ -40,6 +40,11 @@ begin
 end $$;
 grant execute on function t.fails(text, text) to anon, authenticated;
 
+-- today's date in Malaysia (the site's start dates use Malaysian time)
+create or replace function t.today() returns date language sql stable as $$
+  select (now() at time zone 'Asia/Kuala_Lumpur')::date $$;
+grant execute on function t.today() to anon, authenticated;
+
 -- ------------------------------------------------------------------
 -- Test data (as the database owner)
 -- ------------------------------------------------------------------
@@ -71,6 +76,35 @@ select t.ok(not exists (select 1 from information_schema.columns
                         where table_schema = 'public' and table_name = 'profiles'
                           and column_name = 'available_days'),
             'the old "free days" column is gone');
+
+-- Start date ("Volunteer since"). Someone already helping gives the day they
+-- started; anything odd falls back to the day they sign up (Malaysian time).
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-0000000000d1', 'start1@test.local', '{"full_name":"Since 2019","started_on":"2019-03-01"}'),
+ ('00000000-0000-0000-0000-0000000000d2', 'start2@test.local', '{"full_name":"No such day","started_on":"2023-02-30"}'),
+ ('00000000-0000-0000-0000-0000000000d3', 'start3@test.local', '{"full_name":"Future","started_on":"2999-01-01"}'),
+ ('00000000-0000-0000-0000-0000000000d4', 'start4@test.local', '{"full_name":"Too early","started_on":"1949-12-31"}'),
+ ('00000000-0000-0000-0000-0000000000d5', 'start5@test.local', '{"full_name":"Words","started_on":"last year"}'),
+ ('00000000-0000-0000-0000-0000000000d6', 'start6@test.local', '{"full_name":"Number","started_on":20190301}');
+insert into auth.users (id, email, raw_user_meta_data)
+select '00000000-0000-0000-0000-0000000000d7', 'start7@test.local',
+       jsonb_build_object('full_name', 'Since yesterday', 'started_on', to_char(t.today() - 1, 'YYYY-MM-DD'));
+select t.ok((select started_on = date '2019-03-01' from public.profiles where email = 'start1@test.local'),
+            'Sign-up: someone already helping keeps the day they started');
+select t.ok((select started_on = t.today() - 1 from public.profiles where email = 'start7@test.local'),
+            'Sign-up: a start date of yesterday is kept');
+select t.ok((select count(*) = 6 and bool_and(started_on = t.today()) from public.profiles
+             where email in ('start2@test.local','start3@test.local','start4@test.local',
+                             'start5@test.local','start6@test.local','v2@test.local')),
+            'Sign-up: no start date, or an impossible, future or too-early one, gives the sign-up day');
+update public.settings set ask_start_date = false;
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-0000000000d8', 'start8@test.local', '{"full_name":"Locked","started_on":"2019-03-01"}');
+select t.ok((select started_on = t.today() from public.profiles where email = 'start8@test.local'),
+            'Sign-up with the start-date question switched off: the start date is the sign-up day');
+update public.settings set ask_start_date = true;
+delete from auth.users where email like 'start_@test.local';
+select t.ok(not exists (select 1 from public.profiles where email like 'start_@test.local'), 'Start-date test accounts removed');
 
 -- The one-line "make me the owner" from SETUP.md
 update public.profiles set role = 'owner', status = 'active' where email = 'admin@test.local';
@@ -152,6 +186,11 @@ do $$ begin
 end $$;
 select t.fails($$insert into public.profiles (id) values (gen_random_uuid())$$, 'V1: cannot insert profiles');
 select t.fails($$update public.profiles set active_since = now() - interval '9 years'$$, 'V1: cannot fake active_since');
+do $$ begin
+  update public.profiles set started_on = date '2001-01-01' where id = auth.uid();
+  perform t.ok((select started_on = t.today() from public.profiles where id = auth.uid()),
+               'V1: cannot change own start date (update affects 0 rows)');
+end $$;
 
 select t.ok((select count(*) from public.quiz_answer_keys) = 0, 'V1: answer keys return nothing');
 select t.ok((select count(*) from public.quiz_attempts) = 0, 'V1: attempts table returns nothing');
@@ -313,6 +352,22 @@ select t.fails($$update public.profiles set status = 'inactive' where id = auth.
 select t.fails($$update public.profiles set status = 'on_break' where id = auth.uid()$$, 'Admin: cannot put self on a break');
 select t.fails($$update public.profiles set status = 'holiday' where email = 'v1@test.local'$$, 'Admin: unknown status refused');
 
+-- the start date ("Volunteer since")
+update public.profiles set started_on = date '2015-06-01' where email = 'v1@test.local';
+select t.ok((select started_on = date '2015-06-01' from public.profiles where email = 'v1@test.local'),
+            'Admin: can change a volunteer''s start date');
+select t.fails($$update public.profiles set started_on = t.today() + 1 where email = 'v1@test.local'$$,
+               'Admin: a start date in the future is refused');
+select t.fails($$update public.profiles set started_on = date '1949-12-31' where email = 'v1@test.local'$$,
+               'Admin: a start date before 1950 is refused');
+select t.fails($$update public.profiles set started_on = null where email = 'v1@test.local'$$,
+               'Admin: the start date cannot be left empty');
+update public.profiles set started_on = t.today() where email = 'v2@test.local';
+select t.ok((select started_on = t.today() from public.profiles where email = 'v2@test.local'),
+            'Admin: today is allowed as a start date');
+select t.ok((select started_on = date '2015-06-01' from public.profiles where email = 'v1@test.local'),
+            'Admin: refused changes leave the start date as it was');
+
 -- release marks -> V1 now sees the second badge
 update public.quizzes set marks_released = true where id = (select qr from ids);
 reset role;
@@ -381,9 +436,14 @@ select t.fails($$select public.owner_set_admin('00000000-0000-0000-0000-00000000
 select t.fails($$select public.admin_delete_volunteer('00000000-0000-0000-0000-000000000001')$$, 'Helper admin: cannot delete volunteers');
 select t.fails($$update public.profiles set role = 'owner' where id = auth.uid()$$, 'Helper admin: cannot change roles directly');
 do $$ begin
-  update public.profiles set status = 'inactive', full_name = 'Hacked' where email = 'admin@test.local';
-  perform t.ok((select status = 'active' and full_name = 'Admin' from public.profiles where email = 'admin@test.local'),
-               'Helper admin: cannot edit or deactivate the owner');
+  update public.profiles set status = 'inactive', full_name = 'Hacked', started_on = date '2001-01-01'
+   where email = 'admin@test.local';
+  perform t.ok((select status = 'active' and full_name = 'Admin' and started_on = t.today()
+                from public.profiles where email = 'admin@test.local'),
+               'Helper admin: cannot edit or deactivate the owner (or change the owner''s start date)');
+  update public.profiles set started_on = date '2018-01-01' where email = 'onbreak@test.local';
+  perform t.ok((select started_on = date '2018-01-01' from public.profiles where email = 'onbreak@test.local'),
+               'Helper admin: can change a volunteer''s start date');
   update public.profiles set status = 'active' where email = 'inactive@test.local';
   perform t.ok((select status = 'active' from public.profiles where email = 'inactive@test.local'),
                'Helper admin: can approve / reactivate volunteers');
@@ -454,6 +514,8 @@ select t.fails($$update public.profiles set state = 'Atlantis' where email = 'v1
 
 set role anon;
 select t.ok((select signups_open from public.settings), 'anon: reads the public settings (footer contact, sign-ups open)');
+select t.ok((select ask_start_date from public.settings), 'anon: reads whether the "Join us" form asks when they started');
+select t.fails($$update public.settings set ask_start_date = false$$, 'anon: cannot switch off the start-date question');
 select t.ok((select count(*) from public.areas) >= 30, 'anon: reads the area lists (sign-up form)');
 select t.fails('select * from public.links', 'anon: cannot read links');
 select t.fails('select * from public.setting_changes', 'anon: cannot read who changed settings');
@@ -472,13 +534,15 @@ select t.fails($$insert into public.links (title, url) values ('X', 'https://exa
 select t.fails($$insert into public.areas (state, name) values ('Sabah', 'Test town')$$, 'V1: cannot add areas');
 select t.fails($$select public.admin_rename_area((select min(id) from public.areas), 'X')$$, 'V1: cannot rename areas');
 do $$ begin
-  update public.settings set allow_on_break = true, signups_open = false, contact_email = 'evil@example.org';
+  update public.settings set allow_on_break = true, signups_open = false, contact_email = 'evil@example.org',
+                             ask_start_date = false;
   update public.links set url = 'https://evil.example' where title like 'TEST %';
   delete from public.links where title like 'TEST %';
   delete from public.areas where state = 'Sabah';
 end $$;
 reset role;
-select t.ok((select not allow_on_break and signups_open and contact_email = '' from public.settings), 'V1: cannot change settings');
+select t.ok((select not allow_on_break and signups_open and contact_email = '' and ask_start_date from public.settings),
+            'V1: cannot change settings');
 select t.ok((select count(*) from public.links where title like 'TEST %') = 3
             and not exists (select 1 from public.links where url like '%evil%'), 'V1: cannot change or delete links');
 select t.ok((select count(*) from public.areas where state = 'Sabah') = 30, 'V1: cannot remove areas');
@@ -554,6 +618,20 @@ update public.settings set contact_whatsapp = '60123456789', contact_email = 'he
 select t.ok((select contact_whatsapp = '60123456789' from public.settings), 'Owner: changes the "Need help?" contact');
 select t.ok((select changed_by = '00000000-0000-0000-0000-00000000000a' from public.setting_changes where key = 'contact'),
             'Owner: the change is logged with who made it');
+update public.settings set ask_start_date = false;
+select t.ok((select not ask_start_date from public.settings)
+            and (select changed_by = '00000000-0000-0000-0000-00000000000a' from public.setting_changes where key = 'start_date'),
+            'Owner: switches off the start-date question; the change is logged');
+reset role;
+select t.login('00000000-0000-0000-0000-00000000000b', 'aal2');   -- helper admin
+set role authenticated;
+update public.settings set ask_start_date = true;
+select t.ok((select ask_start_date from public.settings)
+            and (select changed_by = '00000000-0000-0000-0000-00000000000b' from public.setting_changes where key = 'start_date'),
+            'Helper admin: switches the start-date question back on; the change is logged');
+reset role;
+select t.login('00000000-0000-0000-0000-00000000000a', 'aal2');
+set role authenticated;
 select t.fails($$update public.settings set contact_whatsapp = '+60 12-345'$$, 'Owner: WhatsApp number must be digits only');
 select t.fails($$update public.settings set contact_email = 'not an email'$$, 'Owner: email is checked');
 select t.fails($$update public.settings set areas_seeded = false$$, 'Owner: cannot change the internal areas_seeded flag');
@@ -685,7 +763,8 @@ delete from public.announcements where title like 'TEST %';
 delete from public.links where title like 'TEST %';
 delete from public.areas where state = 'Sarawak';
 update public.areas set name = 'Papar' where state = 'Sabah' and name = 'Papar Town';
-update public.settings set contact_whatsapp = '', contact_email = '', allow_on_break = false, allow_inactive = false, signups_open = true;
+update public.settings set contact_whatsapp = '', contact_email = '', allow_on_break = false, allow_inactive = false,
+                           signups_open = true, ask_start_date = true;
 delete from public.setting_changes;
 drop schema t cascade;
 \echo ALL SECURITY TESTS PASSED

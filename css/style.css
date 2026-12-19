@@ -512,13 +512,17 @@ legend { padding: 0; margin-bottom: .45rem; }
 .req { color: var(--brand-strong); }
 .hint { margin: 0; color: var(--muted); font-size: .86rem; }
 input[type="text"], input:not([type]), input[type="email"], input[type="password"], input[type="tel"],
-input[type="url"], input[type="number"], input[type="search"], input[type="datetime-local"], select, textarea {
+input[type="url"], input[type="number"], input[type="search"], input[type="datetime-local"], input[type="date"], select, textarea {
   width: 100%; min-height: 48px; padding: .7rem .85rem;
   font: inherit; font-size: 1rem; color: var(--text); background: #FFFFFF;
   border: 1.5px solid var(--input-border); border-radius: 12px;
   transition: border-color .15s, box-shadow .15s;
   -webkit-appearance: none; appearance: none;
 }
+/* iPhones put the date in the middle of a date box; keep it on the left like the other boxes. */
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+.date-words { color: var(--text); font-weight: 600; }
+.date-words:empty { display: none; }
 select {
   padding-right: 2.5rem; cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
@@ -1308,6 +1312,21 @@ a.link-btn:focus-visible { outline: 3px solid var(--brand-strong); outline-offse
 
 /* ---------- Admin: Settings page ---------- */
 .settings { max-width: 48rem; }
+/* Settings menu: the three pages under Settings (Sign up, Access, Helpline) */
+.set-menu { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.set-link {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .9rem;
+  padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: var(--surface); color: var(--text); text-decoration: none; box-shadow: var(--shadow-sm);
+  transition: border-color .15s, box-shadow .15s;
+}
+.set-link:hover { border-color: var(--brand-strong); color: var(--text); box-shadow: var(--shadow); }
+.set-link-icon { align-self: start; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-tint); color: var(--brand-stronger); }
+.set-link-text { display: grid; gap: .2rem; min-width: 0; }
+.set-link-title { font-weight: 800; font-size: 1.08rem; line-height: 1.3; }
+.set-link-sub { font-size: .9rem; color: var(--muted); line-height: 1.45; }
+.set-link-state { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
+.set-link-chev { color: var(--muted); display: grid; }
 .set-intro { margin: -.35rem 0 1rem; }
 .set-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--border); }

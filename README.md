@@ -32,7 +32,7 @@ A website where volunteers register, learn, take quizzes and earn badges, and wh
 **Colour of pinned announcements and of the Files & links buttons.** See [CHANGE-COLOURS.md](CHANGE-COLOURS.md).
 
 **On the website itself (admin menu, no files to edit):**
-- **Settings:** the "Need help?" WhatsApp number and email, sign-ups open or closed, whether people on a break or inactive may still use the website, and the list of areas for the sign-up form.
+- **Settings**, in three pages: **Sign up** (sign-ups open or closed, whether the form asks "Your time with us", and the list of areas for the sign-up form), **Access** (whether people on a break or inactive may still use the website) and **Helpline** (the "Need help?" WhatsApp number and email).
 - **Links & files:** buttons to your Google Sheets, Excel files, Drive folders and forms. Tick who sees each one: volunteers (on their Home page), admins (on the dashboard), or both.
 - **Announcements:** pin up to 3 urgent ones so they stay at the top for everyone until you unpin them.
 
@@ -45,6 +45,7 @@ A website where volunteers register, learn, take quizzes and earn badges, and wh
 The code is public, so **the database does all the protecting**; hiding a button is only cosmetic.
 - Every table has Row Level Security, starting from "deny all". Each role gets only what it needs.
 - Roles (`volunteer`, `admin`, `owner`) and status (`pending`, `active`, `on_break`, `inactive`) live in the database. Sign-up always creates a *pending volunteer*; the browser can never choose its own role or status. Only *active* people can see lessons, quizzes and news.
+- The day someone started volunteering ("Volunteer since") is checked by the database: the day a person gives at sign-up is kept only if it is a real day from 1950 to today, and only while the Settings switch asks for it; otherwise it is the sign-up day. After that, only admins can change it, never to a day in the future.
 - Quiz answer keys never reach the browser. Marking and badges happen on the server (`submit_quiz`).
 - The owner must use two-factor login: the database gives the owner's account admin powers only after a code from the authenticator app (`aal2`). Helper admins don't need it, so they should use strong passwords.
 - The site only uses the **publishable** key. Never put the secret / service_role key anywhere in this project.

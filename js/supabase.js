@@ -40,7 +40,7 @@ export const sb = libraryLoaded && isConfigured
 export const DEFAULT_SETTINGS = Object.freeze({
   contact_whatsapp: '', contact_email: '',
   allow_on_break: false, allow_inactive: false,
-  signups_open: true, signups_closed_message: '',
+  signups_open: true, signups_closed_message: '', ask_start_date: true,
 });
 
 /**

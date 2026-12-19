@@ -124,7 +124,7 @@ The login stays the same. Only the phone with the codes changes.
 
 The boss makes a new login, and you pass the owner role to it.
 
-1. **Boss:** on the website, **Register** with the new email, like a new volunteer. (If sign-ups are closed, open them first: admin menu → **Settings** → **Sign-ups**.)
+1. **Boss:** on the website, **Register** with the new email, like a new volunteer. (If sign-ups are closed, open them first: admin menu → **Settings** → **Sign up**.)
 2. **Boss:** in Supabase, open **SQL Editor** → **+** (new query). Paste this, put the new email in place of `new@example.com`, and click **Run**:
 
    ```sql
@@ -145,7 +145,7 @@ The boss makes a new login, and you pass the owner role to it.
 ### After either option
 
 - **Boss:** the admin menu now shows **Admin team**. Only the owner sees it, so this proves it worked.
-- **Boss:** admin menu → **Settings** → **"Need help?" contact**: put the boss's or PSKK's WhatsApp number and email. Volunteers see it on every page.
+- **Boss:** admin menu → **Settings** → **Helpline**: put the boss's or PSKK's WhatsApp number and email. Volunteers see it on every page.
 - **Boss:** admin menu → **Links & files**: if a link opens a file in your own Google Drive, move the file to the Gmail's Drive and change the link. Otherwise the file still belongs to you.
 
 ---

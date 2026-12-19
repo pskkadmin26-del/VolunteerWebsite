@@ -3,7 +3,7 @@
 // =====================================================================
 import { CONFIG } from '../../config.js';
 import { sb, state, refreshState, isActive, adminNeeds2fa } from '../supabase.js';
-import { h, field, notice, errText, busy, fmtNumber, authPage } from '../ui.js';
+import { h, field, dateField, notice, errText, busy, fmtNumber, authPage, myDateInput, START_MIN } from '../ui.js';
 import { icon } from '../icons.js';
 import { captchaBox } from '../captcha.js';
 import { badgeSvg } from '../badges.js';
@@ -114,6 +114,27 @@ export async function register() {
   const place = placePicker({ lists: await loadAreaLists(), required: true });
   const skills = field('Skills (optional)', { tag: 'textarea', rows: 3, maxlength: 1000 }, 'Anything you are good at: cooking, driving, teaching, IT…');
 
+  // New, or already helping? Asked only while the Settings page says so. The
+  // database checks the day (and ignores it when the switch is off), and an
+  // admin can change it later.
+  const askStart = state.settings.ask_start_date !== false;
+  const startNew = h('input', { type: 'radio', name: 'start-kind', id: 'start-new', value: 'new', required: true });
+  const startOld = h('input', { type: 'radio', name: 'start-kind', id: 'start-old', value: 'existing', required: true });
+  const startDate = dateField('When did you start?', { min: START_MIN, max: myDateInput() },
+    'Not sure of the exact day? Pick the 1st of the month.');
+  const showStartDate = () => {
+    startDate.wrap.hidden = !startOld.checked;
+    startDate.input.required = startOld.checked;
+  };
+  startNew.addEventListener('change', showStartDate);
+  startOld.addEventListener('change', showStartDate);
+  showStartDate();
+  const startChoice = h('fieldset', { class: 'field fieldset' },
+    h('legend', {}, `Are you new, or already a ${W.person} with us?`, h('span', { class: 'req', 'aria-hidden': 'true' }, ' *')),
+    h('div', { class: 'choice-col' },
+      h('label', { class: 'choice', for: 'start-new' }, startNew, h('span', {}, 'I’m new')),
+      h('label', { class: 'choice', for: 'start-old' }, startOld, h('span', {}, `I’m already a ${W.person}`))));
+
   const consent = h('input', { type: 'checkbox', id: 'consent', required: true });
   const consentBox = h('div', { class: 'field consent' },
     h('label', { for: 'consent' }, consent, h('span', {}, 'I agree that my details may be used as described below.')),
@@ -128,6 +149,7 @@ export async function register() {
 
   const form = h('form', { class: 'card auth-card form', novalidate: true },
     section('user', 'About you', name.wrap, email.wrap, password.wrap),
+    askStart ? section('calendar', 'Your time with us', startChoice, startDate.wrap) : null,
     section('phone', 'How we can reach you', phone.wrap),
     section('mapPin', 'Where you are', place.el),
     section('sparkles', 'How you can help', skills.wrap),
@@ -160,6 +182,8 @@ export async function register() {
               area: where.area,
               skills: skills.input.value.trim(),
               consent: consent.checked,
+              // Only for people already helping; otherwise it is the day they sign up.
+              ...(askStart && startOld.checked ? { started_on: startDate.input.value } : {}),
             },
           },
         });

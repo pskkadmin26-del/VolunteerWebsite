@@ -35,7 +35,7 @@ If Chrome refuses to paste, type `allow pasting` first.
 | 6 | Can't see other people's lesson progress | `await show(c.from('lesson_progress').select('*'))` | Only your own rows |
 | 7 | Can't make yourself admin | `await show(c.from('profiles').update({ role: 'admin' }).eq('id', me))` | ⛔ BLOCKED (permission denied) |
 | 8 | Can't change your own status | `await show(c.from('profiles').update({ status: 'active' }).eq('id', me).select())` | `[]` (0 rows changed) |
-| 9 | Can't edit your own details | `await show(c.from('profiles').update({ full_name: 'X' }).eq('id', me).select())` | `[]`, and your name is unchanged |
+| 9 | Can't edit your own details (or your start date) | `await show(c.from('profiles').update({ full_name: 'X', started_on: '2000-01-01' }).eq('id', me).select())` | `[]`, and your name and "Volunteer since" are unchanged |
 | 10 | Can't give yourself a badge | `await show(c.from('volunteer_badges').insert({ user_id: me, badge_id: 1 }))` | ⛔ BLOCKED (row-level security) |
 | 11 | Can't remove or change badges | `await show(c.from('volunteer_badges').delete().eq('user_id', me).select())` then `await show(c.from('badges').update({ name: 'X' }).eq('id', 1).select())` | `[]` both times |
 | 12 | Can't reset your own attempt | `await show(c.from('quiz_attempts').delete().eq('user_id', me).select())` | `[]` |
@@ -105,7 +105,7 @@ As **admin**, on the website:
 | # | Check | Expected |
 |---|---|---|
 | 39 | Links & files → New link with a link that starts with `http://` | Refused: it must start with `https://` (the database refuses it too) |
-| 40 | Settings → turn on **Volunteers on break can use the website**, put test1 on a break, then open the site as test1 | test1 sees the Home page and lessons, still marked "On break", and no admin pages. Turn the switch off: test1 sees only the on-break page again |
+| 40 | Settings → Access → turn on **Volunteers on break can use the website**, put test1 on a break, then open the site as test1 | test1 sees the Home page and lessons, still marked "On break", and no admin pages. Turn the switch off: test1 sees only the on-break page again |
 | 41 | With both switches on, open the site as **test3** (pending) | Still only the "Waiting for admin approval" page |
 | 42 | Announcements → pin 3 announcements | They show at the top with "📌 Pinned"; the other **Pin** buttons are greyed out ("Unpin one first"). The database refuses a 4th pin too |
 

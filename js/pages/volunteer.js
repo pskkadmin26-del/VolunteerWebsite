@@ -5,7 +5,7 @@
 // =====================================================================
 import { sb, state, isActive, helpWhatsAppUrl } from '../supabase.js';
 import {
-  h, mount, notice, errText, busy, fmtDate, fmtDateTime, daysSince, statusPill, pill, extLink, toast,
+  h, mount, notice, errText, busy, fmtDate, fmtDateTime, daysSince, howLong, startedOn, statusPill, pill, extLink, toast,
   openDialog, confirmBox, pageHead, emptyState, avatar, statTile,
 } from '../ui.js';
 import { icon } from '../icons.js';
@@ -305,7 +305,7 @@ export async function home() {
 
   // Hello
   const first = String(p.full_name || '').trim().split(/\s+/)[0];
-  const since = p.active_since || p.created_at;
+  const since = startedOn(p);
   const hello = h('div', { class: 'dash-hello' },
     h('h1', {}, first ? `${greeting()}, ${first} 👋` : `${greeting()} 👋`),
     h('p', {}, p.status === 'on_break' ? 'You’re on a break, but you can still use the website.'
@@ -497,7 +497,7 @@ export async function profile() {
           h('h1', {}, p.full_name || 'My profile'),
           h('div', { class: 'profile-meta' },
             statusPill(p.status), rolePill,
-            p.active_since ? h('span', {}, `Active since ${fmtDate(p.active_since)} · ${daysSince(p.active_since)} days`) : null)))),
+            startedOn(p) ? h('span', {}, `${W.Person} since ${fmtDate(startedOn(p))} · ${howLong(startedOn(p))}`) : null)))),
 
     h('div', { class: 'stat-grid cols-3' },
       statTile('book', 'Lessons done', lessonsText, 'lime'),

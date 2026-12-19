@@ -51,6 +51,7 @@ const ROUTES = [
   { path: 'admin/links', title: 'Links & files', access: 'admin', render: linksAdmin.page },
   { path: 'admin/team', title: 'Admin team', access: 'owner', render: adm.team },
   { path: 'admin/settings', title: 'Settings', access: 'admin', render: settingsAdmin.page },
+  { path: 'admin/settings/:part', title: 'Settings', access: 'admin', render: settingsAdmin.page, nav: 'admin/settings' },
 ];
 
 function matchRoute(hash) {

@@ -5,9 +5,9 @@
 // =====================================================================
 import { sb, state, isOwner, fetchAll } from '../supabase.js';
 import {
-  h, mount, field, select, notice, errText, schemaHint, busy, toast, openDialog, confirmBox, extLink,
+  h, mount, field, dateField, select, notice, errText, schemaHint, busy, toast, openDialog, confirmBox, extLink,
   fmtDate, fmtDateTime, daysSince, monthKey, statusPill, statusLabel, pill, safeUrl,
-  pageHead, emptyState, avatar, fmtNumber,
+  pageHead, emptyState, avatar, fmtNumber, howLong, startedOn, myDateInput, START_MIN,
 } from '../ui.js';
 import { icon } from '../icons.js';
 import { downloadCsv } from '../csv.js';
@@ -346,12 +346,15 @@ export async function volunteers() {
     const phone = field('Phone', { value: p.phone, maxlength: 30, type: 'tel' });
     const place = placePicker({ lists: areaLists, state: p.state || '', area: p.area || '' });
     const skills = field('Skills', { tag: 'textarea', rows: 3, value: p.skills, maxlength: 1000 });
+    const since = dateField(`${W.Person} since`, { required: true, min: START_MIN, max: myDateInput(), value: myDateInput(startedOn(p)) },
+      'The day they started. Not sure of the exact day? Pick the 1st of the month.');
     const msg = h('div');
     const save = h('button', { class: 'btn', type: 'submit' }, 'Save changes');
     const form = h('form', { class: 'form' },
       notice('info', `Email: ${p.email}. Only they can change their own email.`),
       h('div', { class: 'grid-2' }, name.wrap, phone.wrap),
       place.el,
+      since.wrap,
       skills.wrap, msg, save);
     const dlg = openDialog(`Edit ${p.full_name || 'details'}`, form);
     form.addEventListener('submit', (e) => {
@@ -363,6 +366,7 @@ export async function volunteers() {
           full_name: name.input.value.trim(), phone: phone.input.value.trim(),
           state: where.state, area: where.area,
           skills: skills.input.value.trim(),
+          started_on: since.input.value,
         }).eq('id', p.id).select().single();
         if (error) { msg.replaceChildren(notice('error', errText(error))); return; }
         Object.assign(p, data);
@@ -411,8 +415,9 @@ export async function volunteers() {
         row('phone', 'Phone', p.phone),
         row('mapPin', 'Area', placeText(p)),
         row('sparkles', 'Skills', p.skills),
+        row('calendar', `${W.Person} since`, `${fmtDate(startedOn(p))} · ${howLong(startedOn(p))}`),
         row('clock', 'Registered', fmtDate(p.created_at)),
-        row('checkCircle', 'Active since', p.active_since ? `${fmtDate(p.active_since)} · ${daysSince(p.active_since)} days` : ''),
+        row('checkCircle', 'Approved', p.active_since ? fmtDate(p.active_since) : 'Not yet'),
         row('book', 'Progress', `${lessonsDone.get(p.id) || 0} lessons · ${quizzesDone.get(p.id) || 0} quizzes · ${badgesHeld.get(p.id) || 0} badges`),
         row('shield', 'Consent given', p.consent_at ? fmtDate(p.consent_at) : 'No')),
       actions);
@@ -458,8 +463,8 @@ export async function volunteers() {
           h('td', { 'data-label': 'Phone', class: 'nowrap' }, p.phone || '–'),
           h('td', { 'data-label': 'Area' }, placeText(p) || '–'),
           h('td', { 'data-label': 'Status' }, statusPill(p.status)),
-          h('td', { 'data-label': 'Active since' }, p.active_since
-            ? h('span', {}, fmtDate(p.active_since), h('span', { class: 'small muted block' }, `${daysSince(p.active_since)} days`)) : '–'),
+          h('td', { 'data-label': `${W.Person} since` }, startedOn(p)
+            ? h('span', {}, fmtDate(startedOn(p)), h('span', { class: 'small muted block' }, howLong(startedOn(p)))) : '–'),
           h('td', { 'data-label': 'Progress' }, h('span', { class: 'mini-stats' },
             h('span', { title: 'Lessons done' }, icon('book', { size: 16 }), String(lessonsDone.get(p.id) || 0)),
             h('span', { title: 'Quizzes done' }, icon('quiz', { size: 16 }), String(quizzesDone.get(p.id) || 0)),
@@ -473,12 +478,12 @@ export async function volunteers() {
 
   function exportCsv() {
     const rows = filtered().map((p) => [p.full_name, p.email, p.phone, p.state || '', p.area,
-      p.skills, statusLabel(p.status), fmtDate(p.created_at), p.active_since ? fmtDate(p.active_since) : '',
-      p.active_since ? daysSince(p.active_since) : '', lessonsDone.get(p.id) || 0, quizzesDone.get(p.id) || 0,
+      p.skills, statusLabel(p.status), fmtDate(p.created_at), fmtDate(startedOn(p)), startedOn(p) ? daysSince(startedOn(p)) : '',
+      p.active_since ? fmtDate(p.active_since) : '', lessonsDone.get(p.id) || 0, quizzesDone.get(p.id) || 0,
       badgesHeld.get(p.id) || 0, p.consent_at ? fmtDate(p.consent_at) : 'No']);
     const fileWord = W.people.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'people';
     downloadCsv(`${fileWord}-${fmtDate(Date.now())}.csv`, [['Name', 'Email', 'Phone', 'State', 'Area', 'Skills',
-      'Status', 'Registered', 'Active since', 'Days active', 'Lessons done', 'Quizzes done', 'Badges', 'Consent given'], ...rows]);
+      'Status', 'Registered', `${W.Person} since`, `Days as a ${W.person}`, 'Approved', 'Lessons done', 'Quizzes done', 'Badges', 'Consent given'], ...rows]);
     toast(`Downloaded ${countPeople(rows.length)}. Keep this file safe: it has personal details.`, 'ok');
   }
 
@@ -500,7 +505,7 @@ export async function volunteers() {
     countText,
     h('div', { class: 'table-wrap responsive', role: 'region', 'aria-label': W.People, tabindex: '0' },
       h('table', { class: 'table' },
-        h('thead', {}, h('tr', {}, [W.Person, 'Phone', 'Area', 'Status', 'Active since', 'Progress', ''].map((t) =>
+        h('thead', {}, h('tr', {}, [W.Person, 'Phone', 'Area', 'Status', `${W.Person} since`, 'Progress', ''].map((t) =>
           h('th', { scope: 'col' }, t || h('span', { class: 'sr-only' }, 'Actions'))))),
         tbody)),
     moreBtn);

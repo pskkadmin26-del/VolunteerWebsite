@@ -115,6 +115,29 @@ export function daysSince(value) {
   return Math.max(0, Math.round((Date.UTC(b.y, b.m, b.d) - Date.UTC(a.y, a.m, a.d)) / 86400000));
 }
 
+/** The earliest start date a date box (and the database) accepts. */
+export const START_MIN = '1950-01-01';
+
+/** "2019-03-01": the Malaysian day, as a date box wants it (today when no value). */
+export function myDateInput(value = Date.now()) {
+  const p = myParts(value);
+  return p ? `${p.y}-${String(p.m + 1).padStart(2, '0')}-${String(p.d).padStart(2, '0')}` : '';
+}
+
+/** How long ago, in words: "12 days", "5 months", "6 years". */
+export function howLong(value) {
+  const a = myParts(value), b = myParts(Date.now());
+  if (!a) return '';
+  const days = daysSince(value);
+  if (days < 60) return `${days} ${days === 1 ? 'day' : 'days'}`;
+  const months = (b.y - a.y) * 12 + (b.m - a.m) - (b.d < a.d ? 1 : 0);
+  return months < 24 ? `${months} months` : `${Math.floor(months / 12)} years`;
+}
+
+/** The day someone started ("Volunteer since"). Older rows fall back to
+ *  the day they were approved, or signed up. */
+export const startedOn = (p) => p?.started_on || p?.active_since || p?.created_at || null;
+
 /** "2026-03": the Malaysian month, for grouping. */
 export function monthKey(value) {
   const p = myParts(value);
@@ -327,6 +350,28 @@ export function field(label, inputAttrs = {}, hint = '') {
     hint ? h('p', { class: 'hint', id: hintId }, hint) : null,
     control);
   return { wrap, input };
+}
+
+/** A date box (the phone opens its calendar) with the chosen day written in
+ *  words under it, e.g. "1 Aug 2021 · 5 years ago": phones write dates in
+ *  different orders, and 08/01/2021 could be read as 8 January. */
+export function dateField(label, inputAttrs = {}, hint = '') {
+  const f = field(label, { ...inputAttrs, type: 'date' }, hint);
+  const words = h('p', { class: 'hint date-words', 'aria-live': 'polite' });
+  const paint = () => {
+    const v = f.input.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) words.textContent = '';
+    else if (v > myDateInput()) words.textContent = `${fmtDate(v)}: that day is still to come`;
+    else {
+      const ago = howLong(v);
+      words.textContent = `${fmtDate(v)} · ${ago === '0 days' ? 'today' : `${ago} ago`}`;
+    }
+  };
+  f.input.addEventListener('input', paint);
+  f.input.addEventListener('change', paint);
+  paint();
+  f.wrap.append(words);
+  return f;
 }
 
 /** A <select> with options [{ value, label }]. */

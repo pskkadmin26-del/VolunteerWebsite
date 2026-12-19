@@ -63,6 +63,9 @@ create table if not exists public.profiles (
   title          text not null default '' check (char_length(title) <= 40),   -- e.g. "Coordinator" (admins only)
   status         text not null default 'pending'   check (status in ('pending','active','on_break','inactive')),
   active_since   timestamptz,                       -- set automatically the FIRST time status becomes active
+  -- the day they started volunteering, shown as "Volunteer since" (see 3a and 3c)
+  started_on     date not null default ((now() at time zone 'Asia/Kuala_Lumpur')::date)
+                 check (started_on >= date '1950-01-01'),
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
 );
@@ -83,6 +86,19 @@ alter table public.profiles add column if not exists state text not null default
 alter table public.profiles drop constraint if exists profiles_state_check;
 alter table public.profiles add constraint profiles_state_check
   check (state = '' or state = any (public.malaysia_states()));
+-- The day they started volunteering ("Volunteer since"). Set at sign-up:
+-- the day they give on the form (only while the Settings page asks for it),
+-- otherwise the day they sign up. Only an admin can change it later.
+alter table public.profiles add column if not exists started_on date;
+-- People who signed up before this column existed: the day they were
+-- approved (or signed up), in Malaysian time. An admin can change it.
+update public.profiles
+   set started_on = (coalesce(active_since, created_at) at time zone 'Asia/Kuala_Lumpur')::date
+ where started_on is null;
+alter table public.profiles alter column started_on set default ((now() at time zone 'Asia/Kuala_Lumpur')::date);
+alter table public.profiles alter column started_on set not null;
+alter table public.profiles drop constraint if exists profiles_started_on_check;
+alter table public.profiles add constraint profiles_started_on_check check (started_on >= date '1950-01-01');
 -- There can only ever be ONE owner.
 create unique index if not exists profiles_one_owner on public.profiles ((true)) where role = 'owner';
 
@@ -218,18 +234,25 @@ create table if not exists public.settings (
   -- Sign-ups: when closed, the database refuses new accounts.
   signups_open            boolean not null default true,
   signups_closed_message  text not null default '' check (char_length(signups_closed_message) <= 300),
+  -- The sign-up form asks people already volunteering when they started.
+  -- Off: their start date is the day they sign up.
+  ask_start_date          boolean not null default true,
   areas_seeded            boolean not null default false,   -- the Sabah list was added once
   updated_at              timestamptz not null default now()
 );
+alter table public.settings add column if not exists ask_start_date boolean not null default true;
 insert into public.settings (id) values (1) on conflict (id) do nothing;
 
 -- When each setting was last changed on the website, and by whom.
 -- ADMIN ONLY to read; written only by triggers (section 3).
 create table if not exists public.setting_changes (
-  key         text primary key check (key in ('access_on_break','access_inactive','signups','contact','areas')),
+  key         text primary key check (key in ('access_on_break','access_inactive','signups','contact','areas','start_date')),
   changed_by  uuid references public.profiles (id) on delete set null,
   changed_at  timestamptz not null default now()
 );
+alter table public.setting_changes drop constraint if exists setting_changes_key_check;
+alter table public.setting_changes add constraint setting_changes_key_check
+  check (key in ('access_on_break','access_inactive','signups','contact','areas','start_date'));
 
 -- Ready-made lists of areas (districts / towns) per state for the sign-up
 -- form. A state with no list here gets a box to type the town instead.
@@ -383,6 +406,8 @@ as $$
 declare
   meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
   v_state text := btrim(coalesce(meta ->> 'state', ''));
+  v_today date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
+  v_started date;
 begin
   -- The Settings page can close sign-ups: then no new account is made.
   if not coalesce((select s.signups_open from public.settings s where s.id = 1), true) then
@@ -391,8 +416,22 @@ begin
   if not (v_state = any (public.malaysia_states())) then
     v_state := '';   -- not one of the states: leave it empty
   end if;
+  -- When they started volunteering: the day from the form is used only while
+  -- the Settings page asks for it, and only if it is a real day from 1950 to
+  -- today. Otherwise (and for people who are new) it is the day they sign up.
+  if coalesce((select s.ask_start_date from public.settings s where s.id = 1), true)
+     and coalesce(meta ->> 'started_on', '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+    begin
+      v_started := (meta ->> 'started_on')::date;
+    exception when others then
+      v_started := null;   -- not a real day, e.g. 2023-02-30
+    end;
+    if v_started < date '1950-01-01' or v_started > v_today then
+      v_started := null;
+    end if;
+  end if;
   insert into public.profiles
-    (id, email, full_name, phone, area, state, skills, consent_at, role, status)
+    (id, email, full_name, phone, area, state, skills, consent_at, started_on, role, status)
   values (
     new.id,
     coalesce(new.email, ''),
@@ -402,6 +441,7 @@ begin
     v_state,
     left(btrim(coalesce(meta ->> 'skills', '')), 1000),
     case when meta ->> 'consent' = 'true' then now() end,
+    coalesce(v_started, v_today),
     'volunteer',   -- always
     'pending'      -- always
   )
@@ -433,7 +473,8 @@ create trigger on_auth_user_email_changed
   execute function public.handle_user_email_change();
 
 -- 3c. Profile bookkeeping: set active_since the FIRST time a volunteer is
---     approved (it never moves after that), and stamp updated_at.
+--     approved (it never moves after that), keep the start date out of the
+--     future, and stamp updated_at.
 create or replace function public.profiles_before_update()
 returns trigger
 language plpgsql set search_path = ''
@@ -447,6 +488,10 @@ begin
     new.active_since := now();
   elsif old.active_since is not null then
     new.active_since := old.active_since;   -- cannot be changed once set
+  end if;
+  if new.started_on is distinct from old.started_on
+     and new.started_on > (now() at time zone 'Asia/Kuala_Lumpur')::date then
+    raise exception 'The start date cannot be in the future.' using errcode = '22008';
   end if;
   new.updated_at := now();
   return new;
@@ -552,6 +597,9 @@ begin
   end if;
   if (new.contact_whatsapp, new.contact_email) is distinct from (old.contact_whatsapp, old.contact_email) then
     perform public.note_setting_change('contact');
+  end if;
+  if new.ask_start_date is distinct from old.ask_start_date then
+    perform public.note_setting_change('start_date');
   end if;
   return null;
 end;
@@ -1045,7 +1093,7 @@ grant usage on schema public to anon, authenticated;
 -- "role", "title", "email", "id", "active_since" and "created_at" can never
 -- be changed directly from the website (role/title only via owner_set_admin).
 grant select on public.profiles to authenticated;
-grant update (full_name, phone, area, state, skills, status) on public.profiles to authenticated;
+grant update (full_name, phone, area, state, skills, status, started_on) on public.profiles to authenticated;
 grant delete on public.profiles to authenticated;
 
 grant select, insert, update, delete on public.lessons       to authenticated;
@@ -1063,7 +1111,7 @@ grant insert (user_id, badge_id)     on public.volunteer_badges  to authenticate
 -- settings: everyone reads; admin (RLS) may change only these columns.
 grant select on public.settings to anon, authenticated;
 grant update (contact_whatsapp, contact_email, allow_on_break, allow_inactive,
-              signups_open, signups_closed_message) on public.settings to authenticated;
+              signups_open, signups_closed_message, ask_start_date) on public.settings to authenticated;
 grant select on public.setting_changes to authenticated;                            -- RLS: admin only
 grant select on public.areas to anon, authenticated;
 grant insert (state, name), delete on public.areas to authenticated;                -- RLS: admin only
