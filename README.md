@@ -15,7 +15,7 @@ A website where volunteers register, learn, take quizzes and earn badges, and wh
 | `config.js` | **Your settings**: Supabase address and publishable key, the website's name, the word for your people ("volunteer"), logo, CAPTCHA key. The only file most people need to edit. |
 | `css/style.css` | The whole look: colours, spacing, layout. |
 | `js/app.js` | Menus, page switching, who may open which page. |
-| `js/pages/` | The pages: `public.js` (home, register, log in), `volunteer.js` (Home, Learn, Quizzes, profile), `admin*.js` (dashboard, volunteers, content, Links & files, Settings), `mfa.js` (two-factor login). |
+| `js/pages/` | The pages: `public.js` (home, register, log in; its "Why join us" part is in `js/why-join.js`), `volunteer.js` (Home, Learn, Quizzes, profile), `admin*.js` (dashboard, volunteers, content, Links & files, Settings), `mfa.js` (two-factor login). |
 | `js/ui.js`, `js/icons.js`, `js/badges.js` | Shared building blocks, icons and the 12 badge designs. |
 | `js/words.js`, `js/areas.js`, `js/links.js` | The word "volunteer" from `config.js`, the state and area picker, and the Files & links buttons. |
 | `js/vendor/` | A copy of the Supabase library (supabase-js 2.120.1) and its licence. |
@@ -32,7 +32,7 @@ A website where volunteers register, learn, take quizzes and earn badges, and wh
 **Colour of pinned announcements and of the Files & links buttons.** See [CHANGE-COLOURS.md](CHANGE-COLOURS.md).
 
 **On the website itself (admin menu, no files to edit):**
-- **Settings**, in three pages: **Sign up** (sign-ups open or closed, whether the form asks "Your time with us", and the list of areas for the sign-up form), **Access** (whether people on a break or inactive may still use the website) and **Helpline** (the "Need help?" WhatsApp number and email).
+- **Settings**, in four pages: **Sign up** (sign-ups open or closed, whether the form asks "Your time with us", and the list of areas for the sign-up form), **Front page** (show or hide "Why join us" on the first page, and change its words and icons, with a preview), **Access** (whether people on a break or inactive may still use the website) and **Helpline** (the "Need help?" WhatsApp number and email).
 - **Links & files:** buttons to your Google Sheets, Excel files, Drive folders and forms. Tick who sees each one: volunteers (on their Home page), admins (on the dashboard), or both.
 - **Announcements:** pin up to 3 urgent ones so they stay at the top for everyone until you unpin them.
 
@@ -50,7 +50,7 @@ The code is public, so **the database does all the protecting**; hiding a button
 - The owner must use two-factor login: the database gives the owner's account admin powers only after a code from the authenticator app (`aal2`). Helper admins don't need it, so they should use strong passwords.
 - The site only uses the **publishable** key. Never put the secret / service_role key anywhere in this project.
 - Text typed by users is always shown as plain text (never as HTML), and only `https://` links are allowed.
-- Settings, links and the area lists follow the same rules: everyone may read the settings and areas (the sign-up form needs them), only admins may change them, and the database itself records who changed a setting last. Volunteers only ever receive the links that are shown and meant for them; links that are only for admins never reach their phones. The database refuses any link that does not start with `https://`.
+- Settings, links and the area lists follow the same rules: everyone may read the settings and areas (the sign-up form and the front page need them), only admins may change them, and the database itself records who changed a setting last. The front page words are shown as plain text, and the database limits their length and the icons that can be chosen. Volunteers only ever receive the links that are shown and meant for them; links that are only for admins never reach their phones. The database refuses any link that does not start with `https://`.
 - Settings can let people on a break or inactive keep using the website; they keep their status, never get admin powers, and *pending* people are never let in. Closing sign-ups makes the database refuse every new account.
 
 ## How it stays reliable

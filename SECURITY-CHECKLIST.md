@@ -93,7 +93,7 @@ As **test1** (active volunteer), paste the setup lines again.
 
 | # | Check | Paste | Expected |
 |---|---|---|---|
-| 34 | Can't change settings | `await show(c.from('settings').update({ signups_open: false }).eq('id', 1).select())` | `[]` (0 rows changed) |
+| 34 | Can't change settings (or the front page words) | `await show(c.from('settings').update({ signups_open: false, why_title: 'Hacked' }).eq('id', 1).select())` | `[]` (0 rows changed) |
 | 35 | Can't see who changed settings | `await show(c.from('setting_changes').select('*'))` | `[]` |
 | 36 | Sees only the links meant for volunteers | `await show(c.from('links').select('title, audience, published'))` | Only rows with `audience` `"volunteers"` or `"both"`, and `published: true`; no `"admins"` links |
 | 37 | Can't add links | `await show(c.from('links').insert({ title: 'X', url: 'https://example.org' }))` | ⛔ BLOCKED (row-level security) |

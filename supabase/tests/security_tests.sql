@@ -516,6 +516,9 @@ set role anon;
 select t.ok((select signups_open from public.settings), 'anon: reads the public settings (footer contact, sign-ups open)');
 select t.ok((select ask_start_date from public.settings), 'anon: reads whether the "Join us" form asks when they started');
 select t.fails($$update public.settings set ask_start_date = false$$, 'anon: cannot switch off the start-date question');
+select t.ok((select why_show and why_title is null from public.settings), 'anon: reads the front page "Why join us" settings');
+select t.fails($$update public.settings set why_title = 'Hacked'$$, 'anon: cannot change the front page words');
+select t.fails($$update public.settings set why_show = false$$, 'anon: cannot hide "Why join us"');
 select t.ok((select count(*) from public.areas) >= 30, 'anon: reads the area lists (sign-up form)');
 select t.fails('select * from public.links', 'anon: cannot read links');
 select t.fails('select * from public.setting_changes', 'anon: cannot read who changed settings');
@@ -535,7 +538,7 @@ select t.fails($$insert into public.areas (state, name) values ('Sabah', 'Test t
 select t.fails($$select public.admin_rename_area((select min(id) from public.areas), 'X')$$, 'V1: cannot rename areas');
 do $$ begin
   update public.settings set allow_on_break = true, signups_open = false, contact_email = 'evil@example.org',
-                             ask_start_date = false;
+                             ask_start_date = false, why_show = false, why_title = 'Hacked', why_1_text = 'Visit evil.example';
   update public.links set url = 'https://evil.example' where title like 'TEST %';
   delete from public.links where title like 'TEST %';
   delete from public.areas where state = 'Sabah';
@@ -543,6 +546,8 @@ end $$;
 reset role;
 select t.ok((select not allow_on_break and signups_open and contact_email = '' and ask_start_date from public.settings),
             'V1: cannot change settings');
+select t.ok((select why_show and why_title is null and why_1_text is null from public.settings),
+            'V1: cannot change or hide the front page words');
 select t.ok((select count(*) from public.links where title like 'TEST %') = 3
             and not exists (select 1 from public.links where url like '%evil%'), 'V1: cannot change or delete links');
 select t.ok((select count(*) from public.areas where state = 'Sabah') = 30, 'V1: cannot remove areas');
@@ -629,6 +634,30 @@ update public.settings set ask_start_date = true;
 select t.ok((select ask_start_date from public.settings)
             and (select changed_by = '00000000-0000-0000-0000-00000000000b' from public.setting_changes where key = 'start_date'),
             'Helper admin: switches the start-date question back on; the change is logged');
+update public.settings set why_title = 'Help your town', why_1_icon = 'heart', why_2_title = '', why_2_text = '';
+select t.ok((select why_title = 'Help your town' and why_1_icon = 'heart' and why_2_title = '' from public.settings)
+            and (select changed_by = '00000000-0000-0000-0000-00000000000b' from public.setting_changes where key = 'why_words'),
+            'Helper admin: changes the front page words (and hides item 2); the change is logged');
+update public.settings set why_show = false;
+select t.ok((select not why_show from public.settings)
+            and (select changed_by = '00000000-0000-0000-0000-00000000000b' from public.setting_changes where key = 'why_show'),
+            'Helper admin: hides "Why join us"; the change is logged');
+select t.fails($$update public.settings set why_title = ''$$, 'Helper admin: the heading cannot be empty');
+select t.fails($$update public.settings set why_title = '   '$$, 'Helper admin: the heading cannot be only spaces');
+select t.fails($$update public.settings set why_title = repeat('x', 61)$$, 'Helper admin: heading longer than 60 letters refused');
+select t.fails($$update public.settings set why_label = repeat('x', 41)$$, 'Helper admin: small label longer than 40 letters refused');
+select t.fails($$update public.settings set why_intro = repeat('x', 201)$$, 'Helper admin: short text longer than 200 letters refused');
+select t.fails($$update public.settings set why_3_title = repeat('x', 41)$$, 'Helper admin: item title longer than 40 letters refused');
+select t.fails($$update public.settings set why_3_text = repeat('x', 161)$$, 'Helper admin: item text longer than 160 letters refused');
+select t.fails($$update public.settings set why_2_icon = 'skull'$$, 'Helper admin: only the offered icons are allowed');
+select t.fails($$update public.settings set why_1_icon = ''$$, 'Helper admin: an empty icon name is refused');
+reset role;
+select t.login('00000000-0000-0000-0000-00000000000a', 'aal2');
+set role authenticated;
+update public.settings set why_show = true, why_title = null, why_1_icon = null, why_2_title = null, why_2_text = null;
+select t.ok((select why_show and why_title is null and why_1_icon is null and why_2_title is null from public.settings)
+            and (select changed_by = '00000000-0000-0000-0000-00000000000a' from public.setting_changes where key = 'why_words'),
+            'Owner: puts back the original words and shows "Why join us" again; the change is logged');
 reset role;
 select t.login('00000000-0000-0000-0000-00000000000a', 'aal2');
 set role authenticated;
@@ -764,7 +793,11 @@ delete from public.links where title like 'TEST %';
 delete from public.areas where state = 'Sarawak';
 update public.areas set name = 'Papar' where state = 'Sabah' and name = 'Papar Town';
 update public.settings set contact_whatsapp = '', contact_email = '', allow_on_break = false, allow_inactive = false,
-                           signups_open = true, ask_start_date = true;
+                           signups_open = true, ask_start_date = true, why_show = true,
+                           why_label = null, why_title = null, why_intro = null,
+                           why_1_icon = null, why_1_title = null, why_1_text = null,
+                           why_2_icon = null, why_2_title = null, why_2_text = null,
+                           why_3_icon = null, why_3_title = null, why_3_text = null;
 delete from public.setting_changes;
 drop schema t cascade;
 \echo ALL SECURITY TESTS PASSED

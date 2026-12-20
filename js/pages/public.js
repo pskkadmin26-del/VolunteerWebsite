@@ -9,6 +9,7 @@ import { captchaBox } from '../captcha.js';
 import { badgeSvg } from '../badges.js';
 import { W } from '../words.js';
 import { placePicker, loadAreaLists } from '../areas.js';
+import { whyJoinUs } from '../why-join.js';
 
 const signupsOpen = () => state.settings.signups_open !== false;
 const CLOSED_TEXT = 'Sign-ups are closed right now. Please check again later.';
@@ -41,8 +42,6 @@ export async function home() {
 
   const step = (n, title, text) => h('div', { class: 'card step' },
     h('span', { class: 'step-num', 'aria-hidden': 'true' }, String(n)), h('h3', {}, title), h('p', {}, text));
-  const feature = (iconName, tone, title, text) => h('div', { class: 'card feature' },
-    h('div', { class: `feature-icon tone-${tone}` }, icon(iconName, { size: 24 })), h('h3', {}, title), h('p', {}, text));
 
   return h('div', { class: 'home' },
     h('section', { class: 'hero' },
@@ -69,15 +68,8 @@ export async function home() {
         step(2, 'Get approved', 'Our admin checks everyone who signs up, so the team stays safe and trusted.'),
         step(3, 'Learn and earn badges', 'Short lessons and quizzes on your phone. Earn a badge for every quiz you finish.'))),
 
-    h('section', { class: 'section' },
-      h('div', { class: 'section-head' },
-        h('p', { class: 'eyebrow' }, 'Why join us'),
-        h('h2', {}, 'Made for busy people'),
-        h('p', {}, `Our ${W.people} help out when they can, around work, study and family.`)),
-      h('div', { class: 'feature-grid' },
-        feature('clock', 'sky', 'Flexible time', 'No fixed schedule. Help out whenever it suits you.'),
-        feature('book', 'lime', 'Learn on your phone', 'Short lessons and videos you can finish on the bus or at home.'),
-        feature('award', 'yellow', 'Get recognised', 'Collect badges and see how long you have been part of the team.'))),
+    // "Why join us": its words and an on/off switch are in Settings -> Front page.
+    whyJoinUs(state.settings),
 
     loggedIn || !open
       ? h('div', { class: 'home-spacer' })

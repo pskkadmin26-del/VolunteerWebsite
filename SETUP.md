@@ -165,11 +165,15 @@ In the project folder, run `python3 -m http.server 8000` and open `http://localh
 - **Quizzes:** Quiz builder → **New quiz**. Paste questions from Excel with columns `Question | A | B | C | D | Answer`.
 - **Release marks:** quiz **Results** → **Release marks** (for quizzes set to "only after I tap Release marks").
 - **On phones:** volunteers can add the site to their home screen so it opens like an app. iPhone: **Share → Add to Home Screen**. Android (Chrome): **⋮ → Add to Home screen** (or **Install app**).
-- **Settings** has three pages. Every admin can change them, and each setting shows who changed it last and when. The Settings menu also shows what each page is set to now.
+- **Settings** has four pages. Every admin can change them, and each setting shows who changed it last and when. The Settings menu also shows what each page is set to now.
   - **Sign up:**
     - **Open or closed:** whether new people can sign up, and the message people see while sign-ups are closed.
     - **Your time with us:** while it is **On**, the "Join us" form asks people to choose "I'm new" or "I'm already a volunteer", and people already helping pick the day they started. Turn it **Off** once your existing volunteers have all signed up: this part disappears and everyone who signs up after that starts on the day they sign up. Admins can still change anyone's date in **Edit details**.
     - **Areas for the sign-up form:** people choose their state, then their area. Sabah starts with its 30 districts; add, rename or remove areas here. Renaming an area also changes it for everyone who already chose it. A state without a list gets a box to type the town.
+  - **Front page:** the "Why join us" part of the first page, which everyone sees before they log in.
+    - **Show it on the front page:** turn it **Off** to hide the whole part. Your words are kept for when you turn it on again.
+    - **The words:** change the small label, the heading, the short text, and the title, text and icon of up to 3 items. To hide an item, leave its title and text empty. The **Preview** shows how it will look before you tap **Save words**. **Back to the original words** puts back the words the website started with.
+    - The words show exactly as typed (no links or bold), and anyone can see them, so write for the public. You can't see the front page while you are logged in, so use the preview (or open the site in a private window).
   - **Access:** the on-break and inactive switches above (who can use the website).
   - **Helpline:** the "Need help?" WhatsApp number and/or email. Volunteers see a "Need help?" box on their Home page, and both show at the bottom of every page, also for visitors. Use your organisation's number and email, not someone's personal ones. Leave both empty to hide them.
 - **Pin an announcement:** Announcements → **📌 Pin**. Pinned announcements stay at the top of everyone's Home page and Announcements page, with a "📌 Pinned" tag, until you tap **Unpin**. At most 3 can be pinned at a time (the database refuses a 4th), and only published ones: unpublishing an announcement unpins it.

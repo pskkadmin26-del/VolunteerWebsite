@@ -41,6 +41,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   contact_whatsapp: '', contact_email: '',
   allow_on_break: false, allow_inactive: false,
   signups_open: true, signups_closed_message: '', ask_start_date: true,
+  // "Why join us" on the front page. null = the original words (js/why-join.js).
+  why_show: true, why_label: null, why_title: null, why_intro: null,
+  why_1_icon: null, why_1_title: null, why_1_text: null,
+  why_2_icon: null, why_2_title: null, why_2_text: null,
+  why_3_icon: null, why_3_title: null, why_3_text: null,
 });
 
 /**
@@ -61,7 +66,10 @@ export function onSettingsChange(fn) { settingsListeners.add(fn); }
 export function applySettings(row) {
   if (!row) return;
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
-    if (row[key] !== undefined && row[key] !== null) state.settings[key] = row[key];
+    const value = row[key];
+    if (value === undefined) continue;
+    if (value === null && DEFAULT_SETTINGS[key] !== null) continue;   // keep the default
+    state.settings[key] = value;
   }
   for (const fn of settingsListeners) {
     try { fn(); } catch (err) { console.error(err); }

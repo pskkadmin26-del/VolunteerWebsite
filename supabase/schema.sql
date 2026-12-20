@@ -237,22 +237,52 @@ create table if not exists public.settings (
   -- The sign-up form asks people already volunteering when they started.
   -- Off: their start date is the day they sign up.
   ask_start_date          boolean not null default true,
+  -- (The words of "Why join us" on the front page are added just below.)
   areas_seeded            boolean not null default false,   -- the Sabah list was added once
   updated_at              timestamptz not null default now()
 );
 alter table public.settings add column if not exists ask_start_date boolean not null default true;
+-- "Why join us" on the front page (Settings -> Front page). A word that is
+-- empty (null) shows the original words, which are in js/why-join.js; ''
+-- hides that line or item. why_show: Off hides the whole part.
+alter table public.settings
+  add column if not exists why_show    boolean not null default true,
+  add column if not exists why_label   text,
+  add column if not exists why_title   text,
+  add column if not exists why_intro   text,
+  add column if not exists why_1_icon  text,
+  add column if not exists why_1_title text,
+  add column if not exists why_1_text  text,
+  add column if not exists why_2_icon  text,
+  add column if not exists why_2_title text,
+  add column if not exists why_2_text  text,
+  add column if not exists why_3_icon  text,
+  add column if not exists why_3_title text,
+  add column if not exists why_3_text  text;
+alter table public.settings drop constraint if exists settings_why_check;
+alter table public.settings add constraint settings_why_check check (
+      (why_label is null or char_length(why_label) <= 40)
+  and (why_title is null or (char_length(why_title) <= 60 and btrim(why_title) <> ''))   -- a heading is needed
+  and (why_intro is null or char_length(why_intro) <= 200)
+  and coalesce(char_length(why_1_title), 0) <= 40 and coalesce(char_length(why_1_text), 0) <= 160
+  and coalesce(char_length(why_2_title), 0) <= 40 and coalesce(char_length(why_2_text), 0) <= 160
+  and coalesce(char_length(why_3_title), 0) <= 40 and coalesce(char_length(why_3_text), 0) <= 160
+  -- only the icons the Settings page offers (names from js/icons.js)
+  and array_remove(array[why_1_icon, why_2_icon, why_3_icon], null)
+      <@ array['clock','book','award','heart','users','sparkles','mapPin','calendar','chat','shield']
+);
 insert into public.settings (id) values (1) on conflict (id) do nothing;
 
 -- When each setting was last changed on the website, and by whom.
 -- ADMIN ONLY to read; written only by triggers (section 3).
 create table if not exists public.setting_changes (
-  key         text primary key check (key in ('access_on_break','access_inactive','signups','contact','areas','start_date')),
+  key         text primary key check (key in ('access_on_break','access_inactive','signups','contact','areas','start_date','why_show','why_words')),
   changed_by  uuid references public.profiles (id) on delete set null,
   changed_at  timestamptz not null default now()
 );
 alter table public.setting_changes drop constraint if exists setting_changes_key_check;
 alter table public.setting_changes add constraint setting_changes_key_check
-  check (key in ('access_on_break','access_inactive','signups','contact','areas','start_date'));
+  check (key in ('access_on_break','access_inactive','signups','contact','areas','start_date','why_show','why_words'));
 
 -- Ready-made lists of areas (districts / towns) per state for the sign-up
 -- form. A state with no list here gets a box to type the town instead.
@@ -600,6 +630,20 @@ begin
   end if;
   if new.ask_start_date is distinct from old.ask_start_date then
     perform public.note_setting_change('start_date');
+  end if;
+  if new.why_show is distinct from old.why_show then
+    perform public.note_setting_change('why_show');
+  end if;
+  if (new.why_label, new.why_title, new.why_intro,
+      new.why_1_icon, new.why_1_title, new.why_1_text,
+      new.why_2_icon, new.why_2_title, new.why_2_text,
+      new.why_3_icon, new.why_3_title, new.why_3_text)
+     is distinct from
+     (old.why_label, old.why_title, old.why_intro,
+      old.why_1_icon, old.why_1_title, old.why_1_text,
+      old.why_2_icon, old.why_2_title, old.why_2_text,
+      old.why_3_icon, old.why_3_title, old.why_3_text) then
+    perform public.note_setting_change('why_words');
   end if;
   return null;
 end;
@@ -1111,7 +1155,10 @@ grant insert (user_id, badge_id)     on public.volunteer_badges  to authenticate
 -- settings: everyone reads; admin (RLS) may change only these columns.
 grant select on public.settings to anon, authenticated;
 grant update (contact_whatsapp, contact_email, allow_on_break, allow_inactive,
-              signups_open, signups_closed_message, ask_start_date) on public.settings to authenticated;
+              signups_open, signups_closed_message, ask_start_date,
+              why_show, why_label, why_title, why_intro,
+              why_1_icon, why_1_title, why_1_text, why_2_icon, why_2_title, why_2_text,
+              why_3_icon, why_3_title, why_3_text) on public.settings to authenticated;
 grant select on public.setting_changes to authenticated;                            -- RLS: admin only
 grant select on public.areas to anon, authenticated;
 grant insert (state, name), delete on public.areas to authenticated;                -- RLS: admin only

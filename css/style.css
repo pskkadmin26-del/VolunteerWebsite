@@ -752,7 +752,8 @@ input[type="checkbox"], input[type="radio"] { width: 1.25rem; height: 1.25rem; m
 .step h3 { margin-bottom: .35rem; }
 .step p { margin: 0; color: var(--muted); }
 .feature-grid { display: grid; gap: 1rem; }
-@media (min-width: 760px) { .feature-grid { grid-template-columns: repeat(3, 1fr); } }
+/* 3 items side by side on wider screens; 1 or 2 items share the row (Settings -> Front page can hide some) */
+@media (min-width: 760px) { .feature-grid { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); } }
 .feature-icon { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 1rem; color: var(--text); }
 .feature h3 { margin-bottom: .35rem; }
 .feature p { margin: 0; color: var(--muted); }
@@ -1312,7 +1313,7 @@ a.link-btn:focus-visible { outline: 3px solid var(--brand-strong); outline-offse
 
 /* ---------- Admin: Settings page ---------- */
 .settings { max-width: 48rem; }
-/* Settings menu: the three pages under Settings (Sign up, Access, Helpline) */
+/* Settings menu: the pages under Settings (Sign up, Front page, Access, Helpline) */
 .set-menu { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
 .set-link {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .9rem;
@@ -1343,6 +1344,31 @@ a.link-btn:focus-visible { outline: 3px solid var(--brand-strong); outline-offse
 .set-form { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .settings .card > .set-form:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .settings .card > .field { max-width: 22rem; margin-bottom: 1rem; }
+/* Settings -> Front page: the "Why join us" words */
+.why-item { display: grid; gap: .9rem; margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: var(--r-lg); min-width: 0; }
+.why-item > legend { padding: 0 .35rem; margin-left: -.35rem; font-size: 1rem; font-weight: 800; }
+.icon-picks { display: flex; flex-wrap: wrap; gap: .5rem; }
+/* The picked icon: tinted, a thicker edge AND a tick, so colour is not the only clue */
+.icon-pick {
+  position: relative; width: 46px; height: 46px; display: grid; place-items: center; cursor: pointer;
+  border: 1.5px solid var(--border); border-radius: 12px; background: #FFFFFF; color: var(--text);
+}
+.icon-pick:hover { border-color: var(--brand-strong); }
+.icon-pick:has(input:checked) { background: var(--brand-tint); border-color: var(--brand-strong); box-shadow: inset 0 0 0 1.5px var(--brand-strong); color: var(--brand-stronger); }
+.icon-pick:has(input:checked)::after {
+  content: ''; position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--brand-strong); box-shadow: 0 0 0 2px #FFFFFF;
+}
+.icon-pick:has(input:checked)::before {
+  content: ''; position: absolute; z-index: 1; top: -3px; right: -1px; width: 4px; height: 8px;
+  border: solid #FFFFFF; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.icon-pick:has(input:focus-visible) { outline: 3px solid var(--brand-strong); outline-offset: 2px; }
+.why-preview { padding: 1rem; border: 1.5px dashed var(--border-strong); border-radius: var(--r-lg); background: var(--bg); }
+.why-preview-label { display: flex; align-items: center; gap: .4rem; margin: 0 0 .9rem; color: var(--muted); font-size: .86rem; font-weight: 750; }
+.why-preview .section { padding: 0; max-width: none; }
+.why-preview .section-head { margin-bottom: 1rem; }
+.why-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 /* On/off switch: the knob moves AND the word "On"/"Off" changes, so colour is
    never the only clue. Off track #7A8C8A is 3.5:1 on white; on (dark teal) 5.7:1. */
 .switch { position: relative; flex: none; width: 52px; height: 30px; border: 0; padding: 0; border-radius: 999px; background: #7A8C8A; cursor: pointer; transition: background .15s; }

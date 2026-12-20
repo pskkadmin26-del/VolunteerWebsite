@@ -1,10 +1,11 @@
 // =====================================================================
-//  Admin: Settings (every admin can use it). A short menu with three pages
+//  Admin: Settings (every admin can use it). A short menu with four pages
 //  under it, like a phone's settings:
-//    Sign up  - sign-ups open or closed, "Your time with us", the areas
-//               people choose from on the sign-up form
-//    Access   - whether people on a break or inactive can use the website
-//    Helpline - the "Need help?" WhatsApp number and email
+//    Sign up    - sign-ups open or closed, "Your time with us", the areas
+//                 people choose from on the sign-up form
+//    Front page - "Why join us" on the first page: on/off and its words
+//    Access     - whether people on a break or inactive can use the website
+//    Helpline   - the "Need help?" WhatsApp number and email
 //  The database checks every change (is_admin() in the policies), and a
 //  trigger records who changed what, for the "Last changed by" lines.
 // =====================================================================
@@ -13,6 +14,7 @@ import { h, mount, field, notice, errText, schemaHint, busy, toast, confirmBox, 
 import { icon } from '../icons.js';
 import { W, countPeople } from '../words.js';
 import { STATES, TERRITORIES, loadAreaLists } from '../areas.js';
+import { WHY_ICONS, WHY_MAX, WHY_KEYS, whyOriginal, whyWords, whyChanged, whyJoinUs } from '../why-join.js';
 
 const DUPLICATE = '23505';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -26,11 +28,13 @@ function cleanWhatsApp(text) {
 
 let rowCount = 0;
 
-/** The three pages under Settings. */
+/** The pages under Settings. */
 function parts() {
   return {
     signup: { title: 'Sign up', iconName: 'userPlus', sub: 'Sign-ups open or closed, “Your time with us”, and areas',
       subtitle: 'Who can join, the “Your time with us” question, and the areas people choose from.' },
+    front: { title: 'Front page', iconName: 'home', sub: 'The “Why join us” part of the first page',
+      subtitle: 'The first page of the website, which everyone sees before they log in.' },
     access: { title: 'Access', iconName: 'lock', sub: 'Who can use the website',
       subtitle: `Whether ${W.people} on a break or inactive can still use the website.` },
     helpline: { title: 'Helpline', iconName: 'chat', sub: 'The “Need help?” WhatsApp number and email',
@@ -46,6 +50,8 @@ function menu(settings) {
   const rows = [
     ['signup', [word(settings.signups_open ? 'Sign-ups open' : 'Sign-ups closed'),
       word(settings.ask_start_date !== false ? '“Your time with us”: on' : '“Your time with us”: off')]],
+    ['front', [word(settings.why_show !== false ? '“Why join us”: on' : '“Why join us”: off'),
+      word(whyChanged(settings) ? 'Your own words' : 'Original words')]],
     ['access', [word(settings.allow_on_break ? 'On break: can use it' : 'On break: no access'),
       word(settings.allow_inactive ? 'Inactive: can use it' : 'Inactive: no access')]],
     ['helpline', [word(wa && em ? 'WhatsApp and email' : wa ? 'WhatsApp only' : em ? 'Email only' : 'Not set, so the box is hidden')]],
@@ -380,10 +386,126 @@ export async function page({ part = '' } = {}) {
       lastLine('areas'));
   }
 
+  // ---- Front page: "Why join us" -----------------------------------------
+  function whyShowCard() {
+    return h('section', { class: 'card', 'aria-labelledby': 'set-why-show' },
+      h('div', { class: 'card-head' }, h('h2', { id: 'set-why-show' }, '“Why join us”')),
+      h('ul', { class: 'set-list' },
+        switchRow({
+          title: 'Show it on the front page',
+          sub: 'The part with reasons to join, under “How it works”. Off: it is hidden. The words below are kept for when you turn it on again.',
+          key: 'why_show',
+          on: settings.why_show !== false,
+          change: async (next) => {
+            if (!(await save({ why_show: next }))) return false;
+            toast(next ? '“Why join us” is on the front page again.' : '“Why join us” is hidden from the front page.', 'ok');
+            return true;
+          },
+        })));
+  }
+
+  function whyWordsCard() {
+    const original = whyOriginal();
+    const clean = (text) => String(text || '').replace(/\s+/g, ' ').trim();   // one line, no extra spaces
+    const label = field('Small label', { maxlength: WHY_MAX.label, autocomplete: 'off' },
+      'The small capital letters above the heading. Leave it empty to hide it.');
+    const title = field('Heading', { maxlength: WHY_MAX.title, required: true, autocomplete: 'off' });
+    const intro = field('Short text', { tag: 'textarea', rows: 2, maxlength: WHY_MAX.intro },
+      'Under the heading. Leave it empty to hide it.');
+    const items = [1, 2, 3].map((n) => {
+      const itemTitle = field('Title', { maxlength: WHY_MAX.itemTitle, autocomplete: 'off' });
+      const itemText = field('Text', { tag: 'textarea', rows: 2, maxlength: WHY_MAX.itemText });
+      const group = `why-icon-${n}-${++rowCount}`;
+      const radios = WHY_ICONS.map(([name, text]) => h('input', { type: 'radio', name: group, value: name, class: 'sr-only-radio' }));
+      const picks = h('div', { class: 'icon-picks' }, WHY_ICONS.map(([name, text], i) =>
+        h('label', { class: 'icon-pick', title: text }, radios[i], icon(name, { size: 22 }), h('span', { class: 'sr-only' }, text))));
+      return {
+        n, itemTitle, itemText,
+        box: h('fieldset', { class: 'why-item' }, h('legend', {}, `Item ${n}`),
+          h('fieldset', { class: 'field' }, h('legend', {}, 'Icon'), picks), itemTitle.wrap, itemText.wrap),
+        icon: () => radios.find((r) => r.checked)?.value || original[`why_${n}_icon`],
+        setIcon: (name) => radios.forEach((r) => { r.checked = r.value === name; }),
+      };
+    });
+
+    /** Put the words in the boxes. */
+    function fill() {
+      const w = whyWords(settings);
+      label.input.value = w.why_label;
+      title.input.value = w.why_title;
+      intro.input.value = w.why_intro;
+      for (const it of items) {
+        it.setIcon(w[`why_${it.n}_icon`]);
+        it.itemTitle.input.value = w[`why_${it.n}_title`];
+        it.itemText.input.value = w[`why_${it.n}_text`];
+      }
+    }
+
+    /** The words in the boxes, as settings columns. A word that is the same
+     *  as the original is saved as null, so it keeps following the original. */
+    function values() {
+      const v = { why_label: clean(label.input.value), why_title: clean(title.input.value), why_intro: clean(intro.input.value) };
+      for (const it of items) {
+        v[`why_${it.n}_icon`] = it.icon();
+        v[`why_${it.n}_title`] = clean(it.itemTitle.input.value);
+        v[`why_${it.n}_text`] = clean(it.itemText.input.value);
+      }
+      for (const key of WHY_KEYS) if (v[key] === original[key]) v[key] = null;
+      return v;
+    }
+
+    const status = h('span');
+    const drawStatus = () => mount(status, whyChanged(settings)
+      ? pill('pill pill-sky', '', 'Your own words') : pill('pill pill-soft', '', 'Original words'));
+    // The preview repeats the boxes above, so screen readers skip it.
+    const preview = h('div', { class: 'why-preview-body', 'aria-hidden': 'true' });
+    const drawPreview = () => mount(preview, whyJoinUs(values(), { preview: true }));
+
+    const saveBtn = h('button', { class: 'btn', type: 'submit' }, 'Save words');
+    const resetBtn = h('button', { class: 'btn btn-outline', type: 'button' }, 'Back to the original words');
+    const form = h('form', { class: 'form set-form' },
+      label.wrap, title.wrap, intro.wrap,
+      h('p', { class: 'hint' }, 'Up to 3 items. To hide one, leave its title and text empty.'),
+      items.map((it) => it.box),
+      h('div', { class: 'why-preview' },
+        h('p', { class: 'why-preview-label' }, icon('eye', { size: 18 }), 'Preview: how it looks on the front page'),
+        preview),
+      h('div', { class: 'why-actions' }, saveBtn, resetBtn));
+    form.addEventListener('input', drawPreview);
+    form.addEventListener('change', drawPreview);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!clean(title.input.value)) title.input.value = '';   // only spaces: ask for a heading
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      busy(saveBtn, async () => {
+        if (!(await save(values()))) return;
+        fill(); drawStatus(); drawPreview();
+        toast('Saved. The front page shows the new words.', 'ok');
+      });
+    });
+    resetBtn.addEventListener('click', async () => {
+      if (!(await confirmBox('The small label, heading, short text and the 3 items go back to the words the website started with.',
+        { title: 'Back to the original words?', ok: 'Yes, go back' }))) return;
+      await busy(resetBtn, async () => {
+        if (!(await save(Object.fromEntries(WHY_KEYS.map((key) => [key, null]))))) return;
+        fill(); drawStatus(); drawPreview();
+        toast('Back to the original words.', 'ok');
+      });
+    });
+    fill(); drawStatus(); drawPreview();
+
+    return h('section', { class: 'card', 'aria-labelledby': 'set-why-words' },
+      h('div', { class: 'card-head' }, h('h2', { id: 'set-why-words' }, 'The words'), status),
+      h('p', { class: 'muted set-intro' }, 'Anyone can see the front page, so write for the public. The words show exactly as typed (no links or bold).'),
+      form,
+      lastLine('why_words'));
+  }
+
   const cards = {
     signup: () => [...signupCards(), areasCard()],
     access: () => [accessCard()],
     helpline: () => [contactCard()],
+    front: () => [whyShowCard(), whyWordsCard()],
   }[part]();
   drawChanges(changesRes.error ? [] : changesRes.data);
 
