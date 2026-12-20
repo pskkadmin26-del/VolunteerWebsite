@@ -15,9 +15,11 @@ A website where volunteers register, learn, take quizzes and earn badges, and wh
 | `config.js` | **Your settings**: Supabase address and publishable key, the website's name, the word for your people ("volunteer"), logo, CAPTCHA key. The only file most people need to edit. |
 | `css/style.css` | The whole look: colours, spacing, layout. |
 | `js/app.js` | Menus, page switching, who may open which page. |
+| `js/supabase.js` | The connection to Supabase, who is logged in, and the website settings. |
 | `js/pages/` | The pages: `public.js` (home, register, log in; its "Why join us" part is in `js/why-join.js`), `volunteer.js` (Home, Learn, Quizzes, profile), `admin*.js` (dashboard, volunteers, content, Links & files, Settings), `mfa.js` (two-factor login). |
 | `js/ui.js`, `js/icons.js`, `js/badges.js` | Shared building blocks, icons and the 12 badge designs. |
 | `js/words.js`, `js/areas.js`, `js/links.js` | The word "volunteer" from `config.js`, the state and area picker, and the Files & links buttons. |
+| `js/captcha.js`, `js/csv.js` | The optional CAPTCHA (sign-up, log in and password reset), and the CSV files admins download (they open correctly in Excel). |
 | `js/vendor/` | A copy of the Supabase library (supabase-js 2.120.1) and its licence. |
 | `fonts/` | The Plus Jakarta Sans font and its licence. |
 | `assets/` | App icons, and your logo if you add one. |

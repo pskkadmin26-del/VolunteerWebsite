@@ -7,7 +7,7 @@ The website's buttons don't matter here: an attacker would skip the website and 
 ## Get ready
 
 1. Register **two test volunteers**, e.g. `test1@…` and `test2@…`. Use real inboxes or email aliases if confirmation is on.
-2. As admin: approve **test1** and **test2**. Create a published, open quiz (marks set to **"only after Release marks"**) with badge levels, and a lesson. As test2, take the quiz so test2 has a mark and a badge.
+2. As admin: approve **test1** and **test2**. Create a published, open quiz (marks set to **Only after I tap "Release marks"**) with badge levels, and a lesson. As test2, take the quiz so test2 has a mark and a badge.
 3. Register a third account, **test3**, and leave it **pending**.
 4. Log in on the site as **test1**, on a computer.
 5. Open the developer console: press **F12** (or right-click → Inspect) → **Console** tab.

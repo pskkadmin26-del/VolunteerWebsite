@@ -50,6 +50,7 @@ For example:
   - the emails Supabase sends (Supabase → **Authentication → Emails → Templates**),
   - the privacy note on the sign-up form (`PRIVACY_NOTE` in `config.js`),
   - the text of your own lessons, announcements and quizzes,
+  - the "Why join us" words on the front page, if an admin typed their own words in **Settings → Front page** (the original words change by themselves),
   - these guides (README, SETUP), which are only for admins.
 
 Inside the database, everyone who signs up is still stored as a "volunteer". That is only an internal label, which nobody sees on the website, so leave it.
